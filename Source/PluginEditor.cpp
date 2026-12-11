@@ -583,7 +583,7 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
       wetOnlyToggle (p.apvts, PID::printWetOnly, "SOLO EFECTO", Theme::rrAccent)
 {
     setLookAndFeel (&lnf);
-    setOpaque (true);
+    setOpaque (false);   // durante la intro solo se ve el movil; luego pasa a opaco
 
     // 1. Reverse Reverb
     registerControl (PID::rrDecay,    rrPanel.addKnob (PID::rrDecay, "DECAY", 0, 0), false);
@@ -700,8 +700,19 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
 
     // Animación de apertura del móvil de tapa
     world.update (0.0);
-    intro = std::make_unique<FlipIntro> (screenRect.toFloat(), Point<int> (editorW, editorH), &world.getImage(),
-                                         [this] (int w, int h) { setSize (w, h); }, [this]
+    // Mientras dura la apertura todo lo demas se esconde: solo se ve el movil, sin recuadro
+    for (auto* c : getChildren())
+        if (c->isVisible()) hiddenForIntro.push_back (c);
+    for (auto* c : hiddenForIntro) c->setVisible (false);
+
+    intro = std::make_unique<FlipIntro> (screenRect.toFloat(), &world.getImage(), [this]
+    {
+        introRevealed = true;
+        for (auto* c : hiddenForIntro) c->setVisible (true);
+        mascot.setVisible (false);
+        setOpaque (true);
+        repaint();
+    }, [this]
     {
         mascot.resetToHome();
         if (proc.apvts.getRawParameterValue (PID::distOn)->load() < 0.5f)
@@ -715,8 +726,7 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     for (int i = 0; i < paramIDs.size(); ++i)
         proc.apvts.addParameterListener (paramIDs[i], this);
 
-    // La ventana empieza del tamaño del móvil cerrado y crece durante la intro.
-    setSize (FlipIntro::initialSize().x, FlipIntro::initialSize().y);
+    setSize (editorW, editorH);
     updateStatus();
     lastPrintState = proc.getPrintState();
     startTimerHz (30);
@@ -1199,6 +1209,14 @@ void JuanigatorEditor::renderBackground (float scale)
 
 void JuanigatorEditor::paint (Graphics& g)
 {
+    if (! introRevealed)
+    {
+        // Transparente: alrededor del movil se ve lo que haya detras de la ventana
+        g.getInternalContext().setFill (Colours::transparentBlack);
+        g.getInternalContext().fillRect (getLocalBounds(), true);
+        return;
+    }
+
     // 1. Mundo pixelado (ampliado sin suavizado)
     {
         Graphics::ScopedSaveState ss (g);

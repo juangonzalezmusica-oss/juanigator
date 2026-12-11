@@ -182,6 +182,8 @@ private:
     PixelWorld world { 286, 152 };
     double worldStart = juce::Time::getMillisecondCounterHiRes() * 0.001;
     std::unique_ptr<FlipIntro> intro;
+    std::vector<juce::Component*> hiddenForIntro;
+    bool introRevealed = false;
     HorrorOverlay horror;
     WaterOverlay water;
     int curseStage = 0;

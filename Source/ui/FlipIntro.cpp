@@ -6,10 +6,8 @@ namespace
 {
     float easeInOut (float x) { x = jlimit (0.0f, 1.0f, x); return x * x * (3.0f - 2.0f * x); }
 
-    // Proporciones del móvil cerrado y margen alrededor (la ventana se ajusta al móvil)
-    constexpr float phoneW = 220.0f, phoneH = 316.0f, margin = 0.0f;
-    constexpr int closedW = (int) (phoneW + margin * 2), closedH = (int) (phoneH + margin * 2);
-    constexpr int openH = (int) (phoneH * 2 + margin * 2);
+    // Proporciones del móvil cerrado
+    constexpr float phoneW = 220.0f, phoneH = 316.0f;
 
     // Tiempos
     constexpr float tFlip0 = 0.4f, tFlip1 = 1.0f, tZoom0 = 1.15f, tZoom1 = 1.65f;
@@ -18,26 +16,9 @@ namespace
     Rectangle<float> innerScreenOf (Rectangle<float> lid) { return lid.reduced (lid.getWidth() * 0.1f, lid.getHeight() * 0.1f); }
 }
 
-Point<int> FlipIntro::initialSize() { return { closedW, closedH }; }
-
-Point<int> FlipIntro::windowSizeAt (double time) const
+FlipIntro::FlipIntro (Rectangle<float> screen, const Image* w, std::function<void()> reveal, std::function<void()> done)
+    : finalScreen (screen), world (w), onReveal (std::move (reveal)), onFinished (std::move (done))
 {
-    const float tt = (float) time;
-    const float flip = easeInOut ((tt - tFlip0) / (tFlip1 - tFlip0));
-    const float zoom = easeInOut ((tt - tZoom0) / (tZoom1 - tZoom0));
-    // Alto = tapa visible + base: la ventana es siempre exactamente el móvil
-    const float lidVisible = phoneH * jmax (0.0f, -std::cos (flip * MathConstants<float>::pi));
-    const float h1 = flip < 1.0f ? jmax ((float) closedH, lidVisible + phoneH) : (float) openH;
-    const float w = (float) closedW + (float) (finalSize.x - closedW) * zoom;
-    const float h = h1 + ((float) finalSize.y - h1) * zoom;
-    return { roundToInt (w), roundToInt (h) };
-}
-
-FlipIntro::FlipIntro (Rectangle<float> screen, Point<int> size, const Image* w,
-                      std::function<void (int, int)> resize, std::function<void()> done)
-    : finalScreen (screen), finalSize (size), world (w), onResize (std::move (resize)), onFinished (std::move (done))
-{
-    lastRequested = initialSize();
     setOpaque (false);
     startTime = Time::getMillisecondCounterHiRes() * 0.001;
     startTimerHz (60);
@@ -52,13 +33,10 @@ void FlipIntro::timerCallback()
         return;
     }
 
-    // La ventana crece con el móvil (solo se pide cuando cambia de verdad)
-    const auto want = windowSizeAt (t);
-    if (onResize && (std::abs (want.x - lastRequested.x) >= 3 || std::abs (want.y - lastRequested.y) >= 3
-                     || (want != lastRequested && t > tZoom1)))
+    if (! revealed && t >= tZoom1)
     {
-        lastRequested = want;
-        onResize (want.x, want.y);
+        revealed = true;
+        if (onReveal) onReveal();
     }
     repaint();
 }
@@ -69,7 +47,11 @@ void FlipIntro::finish()
     finished = true;
     stopTimer();
     setVisible (false);
-    if (onResize) onResize (finalSize.x, finalSize.y);
+    if (! revealed)
+    {
+        revealed = true;
+        if (onReveal) onReveal();
+    }
     if (onFinished) onFinished();
 }
 
@@ -169,15 +151,23 @@ void FlipIntro::paint (Graphics& g)
     // Sin fondo: la ventana es solo el móvil (las esquinitas, del color de la carcasa).
     // Al ampliar aparece el papel pintado del plugin.
     const float zoomBg = easeInOut ((tt - tZoom0) / (tZoom1 - tZoom0));
-    g.setColour (Theme::shellBottom.interpolatedWith (Theme::wallpaper, zoomBg));
-    g.fillAll();
+    if (zoomBg > 0.0f)
+    {
+        g.setColour (Theme::wallpaper.withAlpha (zoomBg));
+        g.fillAll();
+    }
 
     // Geometría del móvil en la ventana "abierta" (ancho del móvil cerrado, alto de abierto).
     // Mientras se abre, la ventana crece hacia abajo: la bisagra baja a la vez que sube la tapa.
     const float flip = easeInOut ((tt - tFlip0) / (tFlip1 - tFlip0));
     const float zoom = easeInOut ((tt - tZoom0) / (tZoom1 - tZoom0));
-    const float hingeY = margin + (flip < 1.0f ? phoneH * jmax (0.0f, -std::cos (flip * MathConstants<float>::pi)) : phoneH);
-    auto base = Rectangle<float> (margin, hingeY, phoneW, phoneH);
+    const float lidShown = phoneH * jmax (0.0f, -std::cos (flip * MathConstants<float>::pi));
+    const float hingeY = flip < 1.0f ? lidShown : phoneH;
+    auto base = Rectangle<float> (0.0f, hingeY, phoneW, phoneH);
+
+    // El movil se mantiene centrado en la ventana mientras se abre
+    const float curH = phoneH + (flip < 1.0f ? lidShown : phoneH);
+    const auto shift = Point<float> ((full.getWidth() - phoneW) * 0.5f, (full.getHeight() - curH) * 0.5f);
 
     const float cosA = std::cos (flip * MathConstants<float>::pi);
     auto lidOuter = Rectangle<float> (base.getX(), hingeY, phoneW, phoneH * jmax (0.0f, cosA));
@@ -185,11 +175,9 @@ void FlipIntro::paint (Graphics& g)
     auto lidInner = Rectangle<float> (base.getX(), hingeY - phoneH * jmax (0.0f, -cosA), phoneW, phoneH * jmax (0.0f, -cosA));
 
     // Saltito inicial del móvil cerrado
-    const float s0 = 1.0f;
-    const auto pivot = Point<float> (margin + phoneW * 0.5f, margin + phoneH * 0.5f);
 
     // Zoom final: la pantalla interior pasa a ocupar la pantalla del plugin
-    const auto from = innerScreenOf (lidInnerFull);
+    const auto from = innerScreenOf (lidInnerFull).translated (shift.x, shift.y);
     const float sx = finalScreen.getWidth() / from.getWidth();
     const float sy = finalScreen.getHeight() / from.getHeight();
     const auto zoomXf = AffineTransform::translation (-from.getX(), -from.getY())
@@ -199,7 +187,7 @@ void FlipIntro::paint (Graphics& g)
 
     {
         Graphics::ScopedSaveState ss (g);
-        g.addTransform (AffineTransform::scale (s0, s0, pivot.x, pivot.y).followedBy (zoomXf));
+        g.addTransform (AffineTransform::translation (shift.x, shift.y).followedBy (zoomXf));
 
         drawBase (g, base);
 
