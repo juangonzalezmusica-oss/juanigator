@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "ui/Theme.h"
+#include "ui/Mascot.h"
 
 namespace UI
 {
@@ -9,24 +11,23 @@ namespace UI
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
-    struct Palette
-    {
-        static inline const juce::Colour background { 0xff17191d };
-        static inline const juce::Colour panel      { 0xff23262c };
-        static inline const juce::Colour panelEdge  { 0xff33373f };
-        static inline const juce::Colour text       { 0xffe8e8ea };
-        static inline const juce::Colour dimText    { 0xff9096a0 };
-    };
-
     class LookAndFeel : public juce::LookAndFeel_V4
     {
     public:
         LookAndFeel();
         void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                                float start, float end, juce::Slider&) override;
+        void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+        void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
+        void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+        void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+        juce::Font getComboBoxFont (juce::ComboBox&) override       { return Theme::cute (15.0f); }
+        juce::Font getPopupMenuFont() override                      { return Theme::cute (15.0f); }
+        juce::Font getLabelFont (juce::Label&) override;
+        void drawLabel (juce::Graphics&, juce::Label&) override;
     };
 
-    // Potenciómetro con nombre encima y valor debajo.
+    // Potenciómetro con nombre encima y valor (en "LCD") debajo.
     class Knob : public juce::Component
     {
     public:
@@ -39,7 +40,7 @@ namespace UI
         std::unique_ptr<SliderAttachment> attachment;
     };
 
-    // Botón conmutador ligado a un parámetro booleano.
+    // Tecla conmutadora ligada a un parámetro booleano.
     class Toggle : public juce::TextButton
     {
     public:
@@ -49,18 +50,19 @@ namespace UI
         std::unique_ptr<ButtonAttachment> attachment;
     };
 
-    // Panel de un módulo: cabecera con nombre + ON, y cuadrícula de controles.
+    // Panel de un módulo. Su fondo se pinta en la imagen cacheada del editor.
     class ModulePanel : public juce::Component
     {
     public:
         ModulePanel (juce::AudioProcessorValueTreeState&, const juce::String& title, const juce::String& subtitle,
                      const juce::String& powerParamID, juce::Colour accent);
 
-        Knob& addKnob (const juce::String& paramID, const juce::String& name, int col, int row);
-        Toggle& addToggle (const juce::String& paramID, const juce::String& buttonText, int col, int row);
-        juce::ComboBox& addCombo (const juce::String& paramID, const juce::String& name, int col, int row);
+        juce::Component& addKnob (const juce::String& paramID, const juce::String& name, int col, int row);
+        juce::Component& addToggle (const juce::String& paramID, const juce::String& buttonText, int col, int row);
+        juce::Component& addCombo (const juce::String& paramID, int col, int row);
+        juce::Component& getPower() { return power; }
 
-        void paint (juce::Graphics&) override;
+        void drawBackground (juce::Graphics&) const;   // en coordenadas del panel
         void resized() override;
 
     private:
@@ -75,7 +77,7 @@ namespace UI
         std::vector<Cell> cells;
     };
 
-    // Zona desde la que se arrastra el WAV renderizado a Ableton.
+    // "MMS" desde el que se arrastra el WAV renderizado a Ableton.
     class DragZone : public juce::Component
     {
     public:
@@ -90,7 +92,9 @@ namespace UI
     };
 }
 
-class JuanigatorEditor : public juce::AudioProcessorEditor, private juce::Timer
+class JuanigatorEditor : public juce::AudioProcessorEditor,
+                         private juce::Timer,
+                         private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     explicit JuanigatorEditor (JuanigatorProcessor&);
@@ -101,6 +105,10 @@ public:
 
 private:
     void timerCallback() override;
+    void parameterChanged (const juce::String& paramID, float newValue) override;
+    void updateStatus();
+    void renderBackground (float scale);
+    void registerControl (const juce::String& paramID, juce::Component& c, bool isButton);
 
     JuanigatorProcessor& proc;
     UI::LookAndFeel lnf;
@@ -112,6 +120,22 @@ private:
     UI::Toggle wetOnlyToggle;
     juce::Label statusLabel, latencyLabel;
     UI::DragZone dragZone;
+    Mascot mascot;
+
+    juce::Image background;
+    float backgroundScale = 0.0f;
+    juce::Rectangle<int> lcdArea, shellArea;
+
+    // Parámetro tocado -> control al que va la cocodrila.
+    struct Target { juce::Component* comp; bool isButton; };
+    juce::StringArray paramIDs;
+    std::vector<Target> targets;
+    std::atomic<int> lastChanged { -1 };
+    std::atomic<int> changeCount { 0 };
+    int pendingTarget = -1;
+
+    JuanigatorProcessor::PrintState lastPrintState = JuanigatorProcessor::PrintState::idle;
+    int tick = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (JuanigatorEditor)
 };

@@ -47,7 +47,8 @@ target_sources(Juanigator PRIVATE
     ${JGTR_DSP_SOURCES}
     Source/Params.cpp
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/ui/Mascot.cpp)
 
 set(JGTR_DEFS
     JUCE_WEB_BROWSER=0

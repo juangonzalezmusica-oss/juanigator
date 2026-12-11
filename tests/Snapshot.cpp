@@ -57,6 +57,18 @@ int main (int argc, char** argv)
         for (auto id : juce::StringArray::fromTokens (argv[2], ",", ""))
             if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (1.0f);
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditorIfNeeded());
+    // argv[3] = parámetro a tocar, argv[4] = segundos a esperar (para ver animaciones)
+    if (argc > 4)
+    {
+        juce::String paramToTouch (argv[3]);
+        juce::Timer::callAfterDelay (300, [&proc, paramToTouch]
+        {
+            if (auto* p = proc.apvts.getParameter (paramToTouch)) p->setValueNotifyingHost (0.8f);
+        });
+        juce::Timer::callAfterDelay ((int) (juce::String (argv[4]).getDoubleValue() * 1000),
+                                     [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+        juce::MessageManager::getInstance()->runDispatchLoop();
+    }
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     juce::File out (argc > 1 ? argv[1] : "snapshot.png");
     out.deleteFile();
