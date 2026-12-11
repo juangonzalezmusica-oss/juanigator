@@ -12,26 +12,26 @@ namespace
 
     // Frases motivacionales (se eligen al azar, sin repetir la última).
     const char* const phrases[] = {
-        "\xc2\xa1Vaya temazo!",
-        "Esto suena a n\xc3\xbamero 1",
-        "\xc2\xa1" "Ese swell es pura magia!",
+        "Vaya temazo!",
+        "Esto suena a numero 1",
+        "Ese swell es pura magia!",
         "Hoy se cocina un hit",
-        "Conf\xc3\xad" "a en tu o\xc3\xad" "do",
-        "\xc2\xa1M\xc3\xa1s reverb, m\xc3\xa1s amor!",
-        "As\xc3\xad suenan los grandes",
+        "Confia en tu oido",
+        "Mas reverb, mas amor!",
+        "Asi suenan los grandes",
         "No pares, vas on fire",
         "Esa voz merece un Grammy",
-        "Menos pensar, m\xc3\xa1s crear",
-        "\xc2\xa1" "Ese drop va a romper!",
-        "Guarda la sesi\xc3\xb3n, por si acaso",
-        "Descansa los o\xc3\xad" "dos y vuelve fresc@",
-        "Lo imperfecto tambi\xc3\xa9n tiene flow",
-        "\xc2\xa1" "Esto pide un bounce YA!",
-        "Tu yo del futuro te lo agradecer\xc3\xa1",
-        "Cada sesi\xc3\xb3n te hace mejor",
+        "Menos pensar, mas crear",
+        "Ese drop va a romper!",
+        "Guarda la sesion, por si acaso",
+        "Descansa los oidos y vuelve fresc@",
+        "Lo imperfecto tambien tiene flow",
+        "Esto pide un bounce YA!",
+        "Tu yo del futuro te lo agradecera",
+        "Cada sesion te hace mejor",
         "Ese groove me hace bailar",
-        "\xc2\xa1" "Crack total!",
-        "Si te pone la piel de gallina, es por ah\xc3\xad",
+        "Crack total!",
+        "Si te pone la piel de gallina, es por ahi",
     };
     constexpr int numPhrases = (int) (sizeof (phrases) / sizeof (phrases[0]));
 
@@ -125,8 +125,8 @@ Rectangle<float> Mascot::bubbleArea() const
 
 Rectangle<int> Mascot::currentDirtyArea() const
 {
-    auto r = Rectangle<float> (pos.x - gatorHalfWidth - 6.0f, pos.y - gatorHeight - 6.0f,
-                               (gatorHalfWidth + 6.0f) * 2.0f, gatorHeight + 16.0f);
+    auto r = Rectangle<float> (pos.x - gatorHalfWidth - 10.0f, pos.y - gatorHeight - 30.0f,
+                               (gatorHalfWidth + 10.0f) * 2.0f, gatorHeight + 42.0f);
     if (time < bubbleUntil)
         r = r.getUnion (bubbleArea().expanded (4.0f, 14.0f));
     return r.getSmallestIntegerContainer();
@@ -310,6 +310,9 @@ void Mascot::paint (Graphics& g)
     pose.tail = std::sin ((float) time * (pose.walking ? 12.0f : 3.0f)) * (pose.walking ? 0.25f : 0.14f);
     pose.armReach = armReach;
     pose.talk = time < bubbleUntil ? (std::sin ((float) time * 16.0f) > 0.2f ? 1.0f : 0.2f) : 0.0f;
+    pose.curse = curse;
+    pose.diving = diving;
+    pose.time = (float) time;
 
     // Ángulo del brazo hacia el control (en espacio local, mirando a la derecha).
     {
@@ -325,7 +328,23 @@ void Mascot::paint (Graphics& g)
     g.setColour (Colour (0x33a0306a));
     g.fillEllipse (pos.x - 22.0f, pos.y - 3.0f, 44.0f, 7.0f);
 
-    drawGator (g, pos, scale, pose);
+    // Con la maldicion tiembla
+    auto drawPos = pos;
+    if (curse > 0.25f)
+        drawPos += Point<float> ((rng.nextFloat() - 0.5f), (rng.nextFloat() - 0.5f)) * (curse * 3.0f);
+
+    drawGator (g, drawPos, scale, pose);
+
+    // Burbujitas del tubo de buceo
+    if (diving)
+        for (int i = 0; i < 3; ++i)
+        {
+            const float k = std::fmod ((float) time * 0.9f + (float) i / 3.0f, 1.0f);
+            const float bx = pos.x - 15.0f * facing + std::sin ((float) time * 5.0f + (float) i) * 2.0f;
+            const float by = pos.y - 80.0f - k * 22.0f;
+            g.setColour (Colours::white.withAlpha (0.8f * (1.0f - k)));
+            g.drawEllipse (bx - 2.5f, by - 2.5f, 5.0f, 5.0f, 1.2f);
+        }
 
     // Bocadillo
     if (time < bubbleUntil && bubbleText.isNotEmpty())
@@ -366,6 +385,14 @@ void Mascot::paint (Graphics& g)
 
 void Mascot::drawGator (Graphics& g, Point<float> feet, float s, const Pose& p)
 {
+    // Colores segun la maldicion (verde cute -> verde podrido, lazo negro, sin coloretes)
+    const float c = p.curse;
+    const Colour body    = ::body.interpolatedWith (Colour (0xff3d4a2e), c);
+    const Colour belly   = ::belly.interpolatedWith (Colour (0xff7d7a5e), c);
+    const Colour outline = ::outline.interpolatedWith (Colour (0xff120f0a), c);
+    const Colour blush   = ::blush.withMultipliedAlpha (1.0f - c);
+    const Colour bowPink = ::bowPink.interpolatedWith (Colour (0xff1a0006), c);
+
     const auto xf = AffineTransform::scale (p.facing * s, s * p.squash)
                         .translated (feet.x, feet.y + p.bob);
     const PathStrokeType stroke (1.7f / s, PathStrokeType::curved, PathStrokeType::rounded);
@@ -469,7 +496,7 @@ void Mascot::drawGator (Graphics& g, Point<float> feet, float s, const Pose& p)
         {
             Path smile;
             smile.startNewSubPath (13.0f, -39.0f);
-            smile.quadraticTo (22.0f, -35.0f, 33.0f, -39.5f);
+            smile.quadraticTo (22.0f, -35.0f + 8.0f * jlimit (0.0f, 1.0f, (c - 0.3f) * 2.0f), 33.0f, -39.5f);
             smile.applyTransform (xf);
             g.setColour (outline);
             g.strokePath (smile, PathStrokeType (1.5f, PathStrokeType::curved, PathStrokeType::rounded));
@@ -477,6 +504,14 @@ void Mascot::drawGator (Graphics& g, Point<float> feet, float s, const Pose& p)
         Path tooth;
         tooth.addTriangle (27.0f, -38.6f, 30.0f, -38.9f, 28.4f, -35.4f);
         draw (tooth, Colours::white, false);
+        if (c > 0.4f)   // colmillos que van creciendo
+        {
+            const float k = jlimit (0.0f, 1.0f, (c - 0.4f) / 0.4f);
+            Path fangs;
+            for (float fx : { 15.0f, 19.0f, 23.0f, 32.0f })
+                fangs.addTriangle (fx, -39.0f, fx + 2.4f, -39.2f, fx + 1.2f, -39.0f + 5.0f * k);
+            draw (fangs, Colour (0xfff0e8c8), false);
+        }
     }
 
     // Ojos (sobre "bultitos" como los cocodrilos de verdad)
@@ -498,9 +533,14 @@ void Mascot::drawGator (Graphics& g, Point<float> feet, float s, const Pose& p)
             }
             else
             {
-                draw (ellipse (ex, ey, 8.5f, 10.0f), Colour (0xff2a1a26), false);
-                draw (ellipse (ex + 1.6f, ey - 2.4f, 3.4f, 3.4f), Colours::white, false);
-                draw (ellipse (ex - 1.6f, ey + 2.2f, 1.6f, 1.6f), Colours::white, false);
+                const float red = jlimit (0.0f, 1.0f, (c - 0.15f) / 0.4f);
+                if (red > 0.0f)   // resplandor
+                    draw (ellipse (ex, ey, 15.0f, 15.0f), Colour (0xffff1a00).withAlpha (0.35f * red * (0.7f + 0.3f * std::sin (p.time * 6.0f))), false);
+                draw (ellipse (ex, ey, 8.5f, 10.0f), Colour (0xff2a1a26).interpolatedWith (Colour (0xffe01010), red), false);
+                if (red > 0.3f)   // pupila rasgada
+                    draw (ellipse (ex, ey, 1.8f, 8.0f), Colours::black.withAlpha (red), false);
+                draw (ellipse (ex + 1.6f, ey - 2.4f, 3.4f, 3.4f), Colours::white.withAlpha (1.0f - red * 0.8f), false);
+                draw (ellipse (ex - 1.6f, ey + 2.2f, 1.6f, 1.6f), Colours::white.withAlpha (1.0f - red), false);
             }
         }
     }
@@ -523,5 +563,49 @@ void Mascot::drawGator (Graphics& g, Point<float> feet, float s, const Pose& p)
         draw (ellipse (-2.0f, -71.0f, 3.0f, 3.0f), Colours::white, false);
         draw (ellipse (-6.0f, -73.5f, 2.2f, 2.2f), Colours::white, false);
         draw (ellipse (-8.5f, -67.0f, 7.0f, 7.0f), bowPink.darker (0.1f));
+    }
+
+    // Cuernos que brotan con la maldicion
+    if (c > 0.45f)
+    {
+        const float k = jlimit (0.0f, 1.0f, (c - 0.45f) / 0.5f);
+        for (float hx : { 2.0f, 14.0f })
+        {
+            Path horn;
+            horn.startNewSubPath (hx - 3.5f, -60.0f);
+            horn.quadraticTo (hx - 2.0f, -60.0f - 10.0f * k, hx + 4.0f, -60.0f - 15.0f * k);
+            horn.quadraticTo (hx + 0.5f, -62.0f - 4.0f * k, hx + 3.0f, -59.5f);
+            horn.closeSubPath();
+            draw (horn, Colour (0xff2a0a08), true);
+        }
+    }
+
+    // Gafas de buceo + tubo
+    if (p.diving)
+    {
+        Path strap;
+        strap.startNewSubPath (-13.0f, -50.0f);
+        strap.quadraticTo (-6.0f, -64.0f, 4.0f, -60.0f);
+        strap.applyTransform (xf);
+        g.setColour (Colour (0xff2a2a35));
+        g.strokePath (strap, PathStrokeType (2.6f));
+
+        Path mask;
+        mask.addRoundedRectangle (-7.0f, -62.0f, 28.0f, 14.0f, 6.0f);
+        draw (mask, Colour (0xff5fbcff), true);
+        draw (ellipse (0.6f, -55.0f, 10.0f, 9.0f), Colour (0x99d8f4ff), false);
+        draw (ellipse (13.6f, -55.0f, 10.0f, 9.0f), Colour (0x99d8f4ff), false);
+        draw (ellipse (-1.0f, -57.5f, 3.0f, 2.0f), Colours::white.withAlpha (0.9f), false);
+        draw (ellipse (12.0f, -57.5f, 3.0f, 2.0f), Colours::white.withAlpha (0.9f), false);
+
+        Path snorkel;
+        snorkel.startNewSubPath (-10.0f, -46.0f);
+        snorkel.quadraticTo (-17.0f, -46.0f, -16.0f, -56.0f);
+        snorkel.lineTo (-15.0f, -78.0f);
+        snorkel.applyTransform (xf);
+        g.setColour (outline);
+        g.strokePath (snorkel, PathStrokeType (5.2f, PathStrokeType::curved, PathStrokeType::rounded));
+        g.setColour (Colour (0xffffb020));
+        g.strokePath (snorkel, PathStrokeType (3.4f, PathStrokeType::curved, PathStrokeType::rounded));
     }
 }

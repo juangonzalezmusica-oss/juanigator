@@ -55,7 +55,6 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     f (PID::rrPreDelay, "RevVerb PreDelay", { 0.0f, rrPreDelayMaxMs, 1.0f }, d.rrPreDelayMs, withSuffix ("ms"));
     f (PID::rrLowCut,   "RevVerb Low Cut",  freqRange (20.0f, 2000.0f), d.rrLowCut, hzAttr());
     f (PID::rrHighCut,  "RevVerb High Cut", freqRange (1000.0f, 20000.0f), d.rrHighCut, hzAttr());
-    f (PID::rrMix,      "RevVerb Mix",      { 0.0f, 100.0f, 0.1f }, d.rrMix, pct());
 
     // 2. Reverse Delay
     b (PID::dlOn, "RevDelay On", false);
@@ -64,7 +63,6 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     f (PID::dlLowCut,   "RevDelay Low Cut",  freqRange (20.0f, 2000.0f), d.dlLowCut, hzAttr());
     f (PID::dlHighCut,  "RevDelay High Cut", freqRange (1000.0f, 20000.0f), d.dlHighCut, hzAttr());
     b (PID::dlPingPong, "RevDelay PingPong", d.dlPingPong);
-    f (PID::dlMix,      "RevDelay Mix",      { 0.0f, 100.0f, 0.1f }, d.dlMix, pct());
 
     // 3. Lo-Fi
     b (PID::lfOn,   "LoFi On", false);
@@ -92,18 +90,25 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     b (PID::grFreeze,  "Grain Freeze", false);
     f (PID::grMix,     "Granular Mix",  { 0.0f, 100.0f, 0.1f }, d.grMix, pct());
 
+    // 5. Bajo el mar
+    b (PID::uwOn, "Underwater On", false);
+    f (PID::uwSink,  "Underwater Sink",  { 0.0f, 100.0f, 0.1f }, d.uwSink, pct());
+    f (PID::uwWaves, "Underwater Waves", { 0.0f, 100.0f, 0.1f }, d.uwWaves, pct());
+    f (PID::uwMix,   "Underwater Mix",   { 0.0f, 100.0f, 0.1f }, d.uwMix, pct());
+
     return l;
 }
 
 // El orden de esta lista debe coincidir con snapshot().
 static const char* const readerOrder[] = {
     PID::inGain, PID::outGain, PID::printWetOnly,
-    PID::rrOn, PID::rrDecay, PID::rrPreDelay, PID::rrLowCut, PID::rrHighCut, PID::rrMix,
-    PID::dlOn, PID::dlRate, PID::dlFeedback, PID::dlLowCut, PID::dlHighCut, PID::dlPingPong, PID::dlMix,
+    PID::rrOn, PID::rrDecay, PID::rrPreDelay, PID::rrLowCut, PID::rrHighCut,
+    PID::dlOn, PID::dlRate, PID::dlFeedback, PID::dlLowCut, PID::dlHighCut, PID::dlPingPong,
     PID::lfOn, PID::tapeOn, PID::tapeDrive, PID::wobOn, PID::wobDepth, PID::wobRate,
     PID::distOn, PID::distDrive, PID::distTone, PID::choOn, PID::choRate, PID::choDepth, PID::lfMix,
     PID::grOn, PID::grSize, PID::grDensity, PID::grSpray, PID::grPitch, PID::grReverse, PID::grSpace,
-    PID::grFreeze, PID::grMix
+    PID::grFreeze, PID::grMix,
+    PID::uwOn, PID::uwSink, PID::uwWaves, PID::uwMix
 };
 
 Reader::Reader (AudioProcessorValueTreeState& s)
@@ -124,14 +129,15 @@ ParamValues Reader::snapshot() const noexcept
     auto bo = [&] { return fl() > 0.5f; };
 
     v.inGainDb = fl(); v.outGainDb = fl(); v.printWetOnly = bo();
-    v.rrOn = bo(); v.rrDecay = fl(); v.rrPreDelayMs = fl(); v.rrLowCut = fl(); v.rrHighCut = fl(); v.rrMix = fl();
+    v.rrOn = bo(); v.rrDecay = fl(); v.rrPreDelayMs = fl(); v.rrLowCut = fl(); v.rrHighCut = fl();
     v.dlOn = bo(); v.dlRate = roundToInt (fl()); v.dlFeedback = fl(); v.dlLowCut = fl(); v.dlHighCut = fl();
-    v.dlPingPong = bo(); v.dlMix = fl();
+    v.dlPingPong = bo();
     v.lfOn = bo(); v.tapeOn = bo(); v.tapeDrive = fl(); v.wobOn = bo(); v.wobDepth = fl(); v.wobRate = fl();
     v.distOn = bo(); v.distDrive = fl(); v.distTone = fl(); v.choOn = bo(); v.choRate = fl(); v.choDepth = fl();
     v.lfMix = fl();
     v.grOn = bo(); v.grSize = fl(); v.grDensity = fl(); v.grSpray = fl(); v.grPitch = fl(); v.grReverse = fl();
     v.grSpace = fl(); v.grFreeze = bo(); v.grMix = fl();
+    v.uwOn = bo(); v.uwSink = fl(); v.uwWaves = fl(); v.uwMix = fl();
     jassert (i == ptrs.size());
     return v;
 }

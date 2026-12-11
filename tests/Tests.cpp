@@ -56,7 +56,7 @@ static void testConvolverMatchesDirect()
 static ParamValues allOff()
 {
     ParamValues p;
-    p.rrOn = p.dlOn = p.lfOn = p.grOn = false;
+    p.rrOn = p.dlOn = p.lfOn = p.grOn = p.uwOn = false;
     return p;
 }
 
@@ -150,8 +150,9 @@ static void testAllModulesStable()
     std::printf ("[4] Todos los modulos: estabilidad y CPU\n");
     const double sr = 48000;
     ParamValues p;
-    p.rrOn = p.dlOn = p.lfOn = p.grOn = true;
+    p.rrOn = p.dlOn = p.lfOn = p.grOn = p.uwOn = true;
     p.distOn = p.choOn = true;
+    p.uwSink = 100; p.uwWaves = 100;
     p.grDensity = 50; p.grSize = 500; p.grSpace = 100; p.dlFeedback = 90;
 
     Engine e;

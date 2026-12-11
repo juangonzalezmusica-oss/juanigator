@@ -40,6 +40,7 @@ set(JGTR_DSP_SOURCES
     Source/dsp/IRGen.cpp
     Source/dsp/Lofi.cpp
     Source/dsp/Granular.cpp
+    Source/dsp/Underwater.cpp
     Source/dsp/Engine.cpp
     Source/Printer.cpp)
 
@@ -51,7 +52,8 @@ target_sources(Juanigator PRIVATE
     Source/ui/Mascot.cpp
     Source/ui/PixelWorld.cpp
     Source/ui/FlipIntro.cpp
-    Source/ui/Horror.cpp)
+    Source/ui/Horror.cpp
+    Source/ui/Water.cpp)
 
 set(JGTR_DEFS
     JUCE_WEB_BROWSER=0

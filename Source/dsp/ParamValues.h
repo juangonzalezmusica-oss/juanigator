@@ -24,13 +24,14 @@ struct ParamValues
     bool printWetOnly = true;
 
     bool rrOn = false;
-    float rrDecay = 2.5f, rrPreDelayMs = 20, rrLowCut = 200, rrHighCut = 9000, rrMix = 50;
+    float rrDecay = 2.5f, rrPreDelayMs = 20, rrLowCut = 200, rrHighCut = 9000;
+    float rrMix = 100;   // fijo al 100 % (sin control en el plugin)
 
     bool dlOn = false;
     int dlRate = 8;
     float dlFeedback = 45, dlLowCut = 250, dlHighCut = 6000;
     bool dlPingPong = true;
-    float dlMix = 50;
+    float dlMix = 100;   // fijo al 100 % (sin control en el plugin)
 
     bool lfOn = false;
     bool tapeOn = true;  float tapeDrive = 40;
@@ -43,6 +44,9 @@ struct ParamValues
     float grSize = 150, grDensity = 15, grSpray = 300, grPitch = 0, grReverse = 30, grSpace = 70;
     bool grFreeze = false;
     float grMix = 50;
+
+    bool uwOn = false;
+    float uwSink = 60, uwWaves = 40, uwMix = 100;
 };
 
 namespace Params

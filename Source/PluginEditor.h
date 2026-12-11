@@ -7,6 +7,7 @@
 #include "ui/PixelWorld.h"
 #include "ui/FlipIntro.h"
 #include "ui/Horror.h"
+#include "ui/Water.h"
 
 namespace UI
 {
@@ -79,6 +80,9 @@ namespace UI
 
         /** Alturas de cada fila y altura de la pantallita (0 = sin pantalla). */
         void setLayout (std::vector<int> rowHeights, int screenHeight, bool stripes = false);
+        /** Panel apaisado: titulo y ON a la izquierda, knobs en fila y pantallita a la derecha
+            (screenHeight pasa a ser el ancho de la pantallita). */
+        void setHorizontal (bool h) { horizontal = h; }
         MiniScreen& getScreen() { return screen; }
 
         juce::Component& addKnob (const juce::String& paramID, const juce::String& name, int col, int row);
@@ -99,11 +103,29 @@ namespace UI
         MiniScreen screen;
         std::vector<int> rowHeights;
         int screenHeight = 0;
-        bool stripes = false;
+        bool stripes = false, horizontal = false;
         std::vector<juce::Rectangle<int>> rowRects;
         std::vector<std::unique_ptr<juce::Component>> owned;
         std::vector<std::unique_ptr<ComboAttachment>> comboAttachments;
         std::vector<Cell> cells;
+    };
+
+    // Dado: al pulsarlo rueda y elige valores aleatorios (con sentido musical).
+    class DiceButton : public juce::Component, private juce::Timer
+    {
+    public:
+        std::function<void (int face)> onRolled;
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseEnter (const juce::MouseEvent&) override { hover = true; repaint(); }
+        void mouseExit (const juce::MouseEvent&) override  { hover = false; repaint(); }
+
+    private:
+        void timerCallback() override;
+        int face = 5, ticks = 0;
+        bool rolling = false, hover = false;
+        float angle = 0.0f;
+        juce::Random rng;
     };
 
     // "MMS" desde el que se arrastra el WAV renderizado a Ableton.
@@ -141,12 +163,14 @@ private:
     void updateStatus();
     void renderBackground (float scale);
     void setupScreens();
+    void rollDice (int face);
     void registerControl (const juce::String& paramID, juce::Component& c, bool isButton);
 
     JuanigatorProcessor& proc;
     UI::LookAndFeel lnf;
 
-    UI::ModulePanel rrPanel, dlPanel, lfPanel, grPanel;
+    UI::ModulePanel rrPanel, dlPanel, lfPanel, grPanel, uwPanel;
+    UI::DiceButton dice;
     UI::Knob inKnob, outKnob;
 
     juce::TextButton captureButton, revealButton;
@@ -158,6 +182,8 @@ private:
     double worldStart = juce::Time::getMillisecondCounterHiRes() * 0.001;
     std::unique_ptr<FlipIntro> intro;
     HorrorOverlay horror;
+    WaterOverlay water;
+    int curseStage = 0;
 
     juce::Image background;
     float backgroundScale = 0.0f;

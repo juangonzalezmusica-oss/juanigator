@@ -3,9 +3,10 @@
 #include "ReverseModule.h"
 #include "Lofi.h"
 #include "Granular.h"
+#include "Underwater.h"
 #include "ParamValues.h"
 
-/*  Cadena completa: IN -> Reverse Reverb -> Reverse Delay -> Lo-Fi -> Granular -> OUT
+/*  Cadena completa: IN -> Reverse Reverb -> Reverse Delay -> Lo-Fi -> Granular -> Bajo el mar -> OUT
 
     Se usa igual en tiempo real (plugin) y offline (render del CAPTURE).
     Los módulos apagados no consumen CPU.
@@ -38,7 +39,8 @@ private:
     ReverseModule rr, dl;
     LofiModule lofi;
     GranularModule gr;
-    bool rrWasOn = false, dlWasOn = false, lfWasOn = false, grWasOn = false;
+    UnderwaterModule uw;
+    bool rrWasOn = false, dlWasOn = false, lfWasOn = false, grWasOn = false, uwWasOn = false;
 
     juce::SmoothedValue<float> inGain, outGain;
 

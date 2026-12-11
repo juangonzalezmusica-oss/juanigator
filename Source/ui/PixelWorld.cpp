@@ -1,5 +1,7 @@
 #include "PixelWorld.h"
 #include <cmath>
+#include <cstring>
+#include <algorithm>
 
 using namespace juce;
 
@@ -155,50 +157,53 @@ String PixelWorld::sceneName (int i)
 String PixelWorld::sceneGreeting (int i)
 {
     static const char* g[] = {
-        "\xc2\xa1" "Al parque de atracciones!",
-        "\xc2\xa1" "Nos vamos a la playa!",
-        "\xc2\xa1" "Vuelta por el pueblo!",
-        "\xc2\xa1" "Bosque de caramelo, \xc3\xb1" "am!",
-        "\xc2\xa1" "La ciudad de noche brilla!",
-        "\xc2\xa1" "Encima de las nubes!",
+        "Al parque de atracciones!",
+        "Nos vamos a la playa!",
+        "Vuelta por el pueblo!",
+        "Bosque de caramelo, que rico!",
+        "La ciudad de noche brilla!",
+        "Encima de las nubes!",
     };
     return String::fromUTF8 (g[jlimit (0, numScenes - 1, i)]);
 }
 
 void PixelWorld::update (double t)
 {
-    // Escenario forzado (modo terror): se dibuja tal cual, sin rotación
-    if (overrideScene >= 0)
-    {
-        Canvas a { w, h, bufA.data() };
-        drawScene (a, overrideScene, t);
-        Image::BitmapData bd (image, Image::BitmapData::writeOnly);
-        for (int y = 0; y < h; ++y)
-            std::memcpy (bd.getLinePointer (y), bufA.data() + (size_t) (y * w), sizeof (uint32_t) * (size_t) w);
-        return;
-    }
+    const double dt = lastT < 0.0 ? 0.0 : jlimit (0.0, 0.2, t - lastT);
+    lastT = t;
 
-    // Cambio de escenario
-    if (t - sceneStart >= sceneSeconds)
+    // Rotacion normal de escenarios (en pausa mientras hay uno forzado)
+    if (overrideScene >= 0)
+        sceneStart += dt;
+    else if (t - sceneStart >= sceneSeconds)
     {
         // Si ha pasado mucho tiempo (p. ej. ventana cerrada) se salta las escenas necesarias
         const int steps = (int) std::floor ((t - sceneStart) / sceneSeconds);
         scene = (scene + steps) % numScenes;
-        previousScene = (scene + numScenes - 1) % numScenes;
         sceneStart += steps * sceneSeconds;
-        transition = 0.0;
         changedFlag = true;
     }
 
-    if (transition < 1.0)
-        transition = jmin (1.0, (t - sceneStart) / transitionSeconds);
+    // Lo que se ve: el forzado o el de la rotacion. Cada cambio se funde pixel a pixel.
+    const int want = overrideScene >= 0 ? overrideScene : scene;
+    if (want != shown)
+    {
+        previousScene = shown;
+        shown = want;
+        transitionStart = t;
+        transitionLen = (want >= 100 || previousScene >= 100) ? 2.6 : transitionSeconds;
+    }
+    transition = jmin (1.0, (t - transitionStart) / transitionLen);
+
+    updateWalkers (t, dt);
 
     Canvas a { w, h, bufA.data() };
-    drawScene (a, scene, t);
+    drawScene (a, shown, t);
+    drawWalkers (a, t);
 
     if (transition < 1.0)
     {
-        // Disolución pixelada entre escenarios
+        // Disolucion pixelada entre escenarios
         Canvas b { w, h, bufB.data() };
         drawScene (b, previousScene, t);
         const uint32_t threshold = (uint32_t) (transition * 65535.0);
@@ -213,6 +218,236 @@ void PixelWorld::update (double t)
     {
         auto* line = reinterpret_cast<uint32_t*> (bd.getLinePointer (y));
         std::memcpy (line, bufA.data() + (size_t) (y * w), sizeof (uint32_t) * (size_t) w);
+    }
+}
+
+//==============================================================================
+// Sprites (miran a la derecha). Cada caracter es un color de la paleta del sprite; '.' = vacio.
+namespace
+{
+    struct Sprite
+    {
+        const char* const* rowsA;    // fotograma A
+        const char* const* rowsB;    // fotograma B (o nullptr)
+        int numRows;
+        const char* keys;            // caracteres de la paleta
+        const uint32_t* colours;
+    };
+
+    void drawSprite (Cv& c, const Sprite& sp, int x, int bottom, bool frameB, bool flip)
+    {
+        const auto* rows = (frameB && sp.rowsB != nullptr) ? sp.rowsB : sp.rowsA;
+        int width = 0;
+        for (int r = 0; r < sp.numRows; ++r)
+            width = jmax (width, (int) std::strlen (rows[r]));
+        for (int r = 0; r < sp.numRows; ++r)
+        {
+            const char* row = rows[r];
+            const int len = (int) std::strlen (row);
+            for (int k = 0; k < len; ++k)
+            {
+                if (row[k] == '.') continue;
+                const char* found = std::strchr (sp.keys, row[k]);
+                if (found == nullptr) continue;
+                const int px = flip ? x + (width - 1 - k) : x + k;
+                c.set (px, bottom - sp.numRows + r, sp.colours[found - sp.keys]);
+            }
+        }
+    }
+
+    #define ROWS(name, ...) const char* const name[] = { __VA_ARGS__ }
+
+    // --- Mundo normal
+    ROWS (girlA, "..HHHH..", ".HHHHHH.", ".HSSSSH.", ".HSESEH.", "..SSSS..", "..DDDD..", ".SDDDDS.", "..DDDD..", ".DDDDDD.", "..L..L..", "..L..L..");
+    ROWS (girlB, "..HHHH..", ".HHHHHH.", ".HSSSSH.", ".HSESEH.", "..SSSS..", "..DDDD..", ".SDDDDS.", "..DDDD..", ".DDDDDD.", "...LL...", "...LL...");
+    const uint32_t girlC[] { 0xffff5fa8, 0xffffd8c0, 0xff2a1a26, 0xffb77bff, 0xffffffff };
+
+    ROWS (boyA, "..CCCC..", ".CCCCCCC", "..SSSS..", "..SESE..", "..SSSS..", ".TTTTTT.", "STTTTTTS", "..TTTT..", "..PPPP..", "..P..P..", "..B..B..");
+    ROWS (boyB, "..CCCC..", ".CCCCCCC", "..SSSS..", "..SESE..", "..SSSS..", ".TTTTTT.", "STTTTTTS", "..TTTT..", "..PPPP..", "...PP...", "...BB...");
+    const uint32_t boyC[] { 0xff5fbcff, 0xffffd8c0, 0xff2a1a26, 0xffffe066, 0xff4a5aa0, 0xff3a2a2a };
+
+    ROWS (dogA, "........BB..", ".......BBBB.", "T......BBEBN", ".T.....BBBB.", "..BBBBBBBB..", "..BBBBBBBB..", "..B.B..B.B..", "..B.B..B.B..");
+    ROWS (dogB, "........BB..", ".......BBBB.", "T......BBEBN", "T......BBBB.", "..BBBBBBBB..", "..BBBBBBBB..", "...BB..BB...", "...B....B...");
+    const uint32_t dogC[] { 0xffd9a066, 0xff2a1a26, 0xff2a1a26, 0xffb07040 };
+
+    ROWS (catA, "........K.K.", "........KKKK", "K.......KEKE", "K.......KKKK", ".KKKKKKKKKK.", "..KKKKKKKK..", "..K.K..K.K..");
+    ROWS (catB, "........K.K.", "........KKKK", ".K......KEKE", ".K......KKKK", ".KKKKKKKKKK.", "..KKKKKKKK..", "...KK..KK...");
+    const uint32_t catC[] { 0xffa0a0b0, 0xff3fd06a };
+    const uint32_t blackCatC[] { 0xff101014, 0xffffe020 };
+
+    ROWS (bunnyA, "......W.W.", "......W.W.", "......WWW.", ".....WWEWN", "..WWWWWWW.", ".WWWWWWWW.", "WWWWWWWW..", ".WW...WW..");
+    const uint32_t bunnyC[] { 0xffffffff, 0xff2a1a26, 0xffff8fb8 };
+
+    ROWS (carA, ".....GGGGG......", "....GwwGwwG.....", "...GwwwGwwwG....", ".GGGGGGGGGGGGGG.", "GGGGGGGGGGGGGGGY", "GGGGGGGGGGGGGGGG", "..XXX......XXX..", "..XXX......XXX..");
+    ROWS (carB, ".....GGGGG......", "....GwwGwwG.....", "...GwwwGwwwG....", ".GGGGGGGGGGGGGG.", "GGGGGGGGGGGGGGGY", "GGGGGGGGGGGGGGGG", "..X.X......X.X..", "..XXX......XXX..");
+    const uint32_t carC[] { 0xffff6fb4, 0xffc8ecff, 0xfffff2a8, 0xff2a2a35 };
+    const uint32_t carC2[] { 0xff5fbcff, 0xffe8f6ff, 0xfffff2a8, 0xff2a2a35 };
+
+    ROWS (skaterA, "..HHH...", "..SSS...", "..SES...", ".TTTT...", "S.TT.S..", "..PP....", ".P..P...", "KKKKKKKK", ".O....O.");
+    const uint32_t skaterC[] { 0xff3a2a2a, 0xffffd8c0, 0xff2a1a26, 0xffff6f8f, 0xff4a5aa0, 0xffb77bff, 0xffffffff };
+
+    ROWS (duckA, "....YYY..", "...YYEYO.", "....YYYOO", "YYYYYYY..", ".YYYYYY..", "..YYYY...", "...O.O...");
+    const uint32_t duckC[] { 0xfffff0a0, 0xff2a1a26, 0xffff9f40 };
+    ROWS (chickA, ".yy.", "yyEo", "yyy.", ".o..");
+    const uint32_t chickC[] { 0xffffe066, 0xff2a1a26, 0xffff9f40 };
+
+    ROWS (snailA, "...PPP.....", "..PPPPP....", "..PPMPP.E.E", "..PPPPP.S.S", ".SSSSSSSSSS");
+    const uint32_t snailC[] { 0xffff8cc0, 0xffb77bff, 0xff2a1a26, 0xffd8f0b0 };
+
+    ROWS (unicornA, "............Y.", "...........Y..", "..........WWW.", ".........RWEWW", ".........GWWWW", "..BWWWWWWWWW..", ".BWWWWWWWWWW..", "B.WWWWWWWWW...", "..W.W...W.W...", "..W.W...W.W...");
+    ROWS (unicornB, "............Y.", "...........Y..", "..........WWW.", ".........RWEWW", ".........GWWWW", "..BWWWWWWWWW..", ".BWWWWWWWWWW..", "B.WWWWWWWWW...", "...WW...WW....", "...W.....W....");
+    const uint32_t unicornC[] { 0xffffe066, 0xffffffff, 0xffff5f7a, 0xff2a1a26, 0xff7ddc8a, 0xff5fbcff };
+
+    ROWS (dinoA, ".......DDDD.", "......DDEDDD", "......DDDDDD", "......DDD...", "D....DDDDD..", "DD..DDDDDDD.", ".DDDDDDDDD..", "..DDDDDDD...", "...D...D....", "...D...D....");
+    ROWS (dinoB, ".......DDDD.", "......DDEDDD", "......DDDDDD", "......DDD...", "D....DDDDD..", "DD..DDDDDDD.", ".DDDDDDDDD..", "..DDDDDDD...", "....D.D.....", "....D.D.....");
+    const uint32_t dinoC[] { 0xff7ddc8a, 0xff2a1a26 };
+
+    // --- Bajo el mar
+    ROWS (fishA, "...FFF..", "T.FFFFF.", "TTFFFEFF", "T.FFFFF.", "...FFF..");
+    ROWS (fishB, "...FFF..", ".TFFFFF.", ".TFFFEFF", ".TFFFFF.", "...FFF..");
+    const uint32_t fishC1[] { 0xffff9f40, 0xffffffff, 0xff2a1a26 };
+    const uint32_t fishC2[] { 0xffffe066, 0xff5fbcff, 0xff2a1a26 };
+    const uint32_t fishC3[] { 0xffff6fb4, 0xffb77bff, 0xff2a1a26 };
+
+    ROWS (turtleA, "....SSSS....", "...SSDSSSHH.", "..SSSSDSSHEH", "..SSSSSSSHHH", ".SSSSSSSS...", "..H.H..H.H..");
+    ROWS (turtleB, "....SSSS....", "...SSDSSSHH.", "..SSSSDSSHEH", "..SSSSSSSHHH", ".SSSSSSSS...", "...HH..HH...");
+    const uint32_t turtleC[] { 0xff4a9a5a, 0xff2a6a3a, 0xff9fe0a0, 0xff2a1a26 };
+
+    ROWS (octoA, "..OOOOO..", ".OOOOOOO.", ".OEOOOEO.", ".OOOOOOO.", "..OOOOO..", ".O.O.O.O.", "O.O.O.O.O");
+    ROWS (octoB, "..OOOOO..", ".OOOOOOO.", ".OEOOOEO.", ".OOOOOOO.", "..OOOOO..", "O.O.O.O.O", ".O.O.O.O.");
+    const uint32_t octoC[] { 0xffff6fb4, 0xff2a1a26 };
+
+    ROWS (subA, "......YY........", "......YY........", "...YYYYYYYYYY...", "..YYwYYwYYwYYY..", ".YYYYYYYYYYYYYYP", "..YYYYYYYYYYYY.P", "...YYYYYYYYYY...");
+    const uint32_t subC[] { 0xffffd34d, 0xffc8ecff, 0xff8a8a9a };
+
+    ROWS (jellyA, ".JJJJJ.", "JJJJJJJ", "JEJJJEJ", "JJJJJJJ", ".t.t.t.", "t.t.t.t", ".t.t.t.");
+    ROWS (jellyB, ".JJJJJ.", "JJJJJJJ", "JEJJJEJ", "JJJJJJJ", "t.t.t.t", ".t.t.t.", "t.t.t.t");
+    const uint32_t jellyC[] { 0xffe0b0ff, 0xff2a1a26, 0xffc890f0 };
+
+    // --- Terror
+    ROWS (zombieA, "..ZZZZ.....", "..ZRZZR....", "..ZZZZ.....", "..TTTTZZZZ.", ".TTTTT.....", "..TTTT.....", "..PPPP.....", "..P..P.....", "..P..P.....");
+    ROWS (zombieB, "..ZZZZ.....", "..ZRZZR....", "..ZZZZ.....", "..TTTTZZZZ.", ".TTTTT.....", "..TTTT.....", "..PPPP.....", "...PP......", "...PP......");
+    const uint32_t zombieC[] { 0xff6a8a5a, 0xffff2020, 0xff5a4a6a, 0xff3a3040 };
+
+    ROWS (skelA, "..WWW..", "..KWK..", "..WWW..", "...W...", ".WWWWW.", "W.WWW.W", "..WWW..", "..W.W..", "..W.W..");
+    ROWS (skelB, "..WWW..", "..KWK..", "..WWW..", "...W...", ".WWWWW.", "W.WWW.W", "..WWW..", "...W...", "...W...");
+    const uint32_t skelC[] { 0xffe8e8d8, 0xff000000 };
+
+    ROWS (ghostA, "..GGGG..", ".GGGGGG.", "GGKGGKGG", "GGGGGGGG", "GGGKKGGG", "GGGGGGGG", "G.GG.GG.");
+    ROWS (ghostB, "..GGGG..", ".GGGGGG.", "GGKGGKGG", "GGGGGGGG", "GGGKKGGG", "GGGGGGGG", ".GG.GG.G");
+    const uint32_t ghostC[] { 0xffd8dcf0, 0xff101018 };
+
+    #undef ROWS
+
+    #define SPR(a, b, keys, col) Sprite { a, b, (int) std::size (a), keys, col }
+    const Sprite sprites[] = {
+        SPR (girlA, girlB, "HSEDL", girlC),           // 0
+        SPR (boyA, boyB, "CSETPB", boyC),              // 1
+        SPR (dogA, dogB, "BENT", dogC),                // 2
+        SPR (catA, catB, "KE", catC),                  // 3
+        SPR (bunnyA, nullptr, "WEN", bunnyC),          // 4 (salta)
+        SPR (carA, carB, "GwYX", carC),                // 5
+        SPR (carA, carB, "GwYX", carC2),               // 6
+        SPR (skaterA, nullptr, "HSETPKO", skaterC),    // 7
+        SPR (duckA, nullptr, "YEO", duckC),            // 8 (con patitos)
+        SPR (snailA, nullptr, "PMES", snailC),         // 9
+        SPR (unicornA, unicornB, "YWRGEB", unicornC),  // 10
+        SPR (dinoA, dinoB, "DE", dinoC),               // 11
+        SPR (fishA, fishB, "FTE", fishC1),             // 12
+        SPR (fishA, fishB, "FTE", fishC2),             // 13
+        SPR (fishA, fishB, "FTE", fishC3),             // 14
+        SPR (turtleA, turtleB, "SDHE", turtleC),       // 15
+        SPR (octoA, octoB, "OE", octoC),               // 16
+        SPR (subA, nullptr, "YwP", subC),              // 17
+        SPR (jellyA, jellyB, "JEt", jellyC),           // 18
+        SPR (zombieA, zombieB, "ZRTP", zombieC),       // 19
+        SPR (skelA, skelB, "WK", skelC),               // 20
+        SPR (ghostA, ghostB, "GK", ghostC),            // 21
+        SPR (catA, catB, "KE", blackCatC),             // 22
+    };
+    const Sprite chick = SPR (chickA, nullptr, "yEo", chickC);
+    #undef SPR
+
+    // Velocidad (pixeles del mundo por segundo) y si flota/nada
+    struct KindInfo { float minSpeed, maxSpeed; bool floats; };
+    const KindInfo kindInfo[] = {
+        { 9, 13, false }, { 9, 13, false }, { 15, 22, false }, { 14, 20, false }, { 12, 16, false },
+        { 40, 60, false }, { 40, 60, false }, { 24, 30, false }, { 8, 10, false }, { 2.5f, 3.5f, false },
+        { 20, 26, false }, { 10, 14, false },
+        { 10, 18, true }, { 10, 18, true }, { 10, 18, true }, { 5, 7, true }, { 6, 9, true }, { 10, 13, true }, { 3, 5, true },
+        { 4, 6, false }, { 8, 11, false }, { 9, 12, true }, { 16, 22, false },
+    };
+
+    const int normalKinds[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+    const int waterKinds[]  { 12, 13, 14, 12, 13, 14, 15, 16, 17, 18 };
+    const int horrorKinds[] { 19, 20, 21, 22, 19 };
+}
+
+PixelWorld::Theme PixelWorld::themeFor (int s) noexcept
+{
+    if (s == sceneUnderwater) return Theme::water;
+    if (s == sceneHaunted || s == sceneCemetery) return Theme::horror;
+    return Theme::normal;
+}
+
+void PixelWorld::updateWalkers (double t, double dt)
+{
+    const auto theme = themeFor (shown);
+    if (theme != walkerTheme)
+    {
+        walkerTheme = theme;
+        walkers.clear();
+        nextSpawn = t + 1.0;
+    }
+
+    for (auto& wk : walkers)
+        wk.x += (double) wk.speed * wk.dir * dt;
+    walkers.erase (std::remove_if (walkers.begin(), walkers.end(),
+                                   [this] (const Walker& wk) { return wk.x < -40.0 || wk.x > (double) w + 40.0; }),
+                   walkers.end());
+
+    if (t >= nextSpawn)
+    {
+        nextSpawn = t + 2.0 + rng.nextDouble() * 5.0;
+        if (walkers.size() < 4)
+        {
+            int kind = 0;
+            if (theme == Theme::water)       kind = waterKinds[rng.nextInt ((int) std::size (waterKinds))];
+            else if (theme == Theme::horror) kind = horrorKinds[rng.nextInt ((int) std::size (horrorKinds))];
+            else                             kind = normalKinds[rng.nextInt ((int) std::size (normalKinds))];
+
+            Walker wk;
+            wk.kind = kind;
+            wk.dir = rng.nextBool() ? 1 : -1;
+            wk.x = wk.dir > 0 ? -30.0 : (double) w + 10.0;
+            const auto& info = kindInfo[kind];
+            wk.speed = info.minSpeed + rng.nextFloat() * (info.maxSpeed - info.minSpeed);
+            wk.born = t;
+            wk.yOffset = info.floats ? (float) (2 + rng.nextInt (10)) : 0.0f;
+            walkers.push_back (wk);
+        }
+    }
+}
+
+void PixelWorld::drawWalkers (Canvas& c, double t) const
+{
+    for (const auto& wk : walkers)
+    {
+        const auto& sp = sprites[wk.kind];
+        const auto& info = kindInfo[wk.kind];
+        const bool frameB = std::fmod ((t - wk.born) * (2.0 + wk.speed * 0.25), 2.0) >= 1.0;
+        const bool flip = wk.dir < 0;
+        int bottom = groundRow;
+        if (info.floats)
+            bottom = groundRow - (int) wk.yOffset + (int) std::lround (std::sin ((t - wk.born) * 2.0) * 1.5);
+        if (wk.kind == 4)   // el conejito va dando saltitos
+            bottom -= (int) std::lround (std::abs (std::sin ((t - wk.born) * 7.0)) * 4.0);
+
+        drawSprite (c, sp, (int) std::floor (wk.x), bottom, frameB, flip);
+
+        if (wk.kind == 8)   // mama pato con dos patitos detras
+            for (int k = 1; k <= 2; ++k)
+                drawSprite (c, chick, (int) std::floor (wk.x) - wk.dir * (6 * k + 2) + (flip ? 5 : 0), bottom, false, flip);
     }
 }
 
@@ -572,6 +807,80 @@ void PixelWorld::drawScene (Canvas& c, int s, double t) const
             for (int y = gy; y < h; ++y)
                 c.fill (0, y, w, 1, y == gy ? 0xff2a3a24 : 0xff141a12);
             repeat (near * 0.6, 14, w, [&] (int x, int k) { if (k % 3) c.set (x + 3, gy - 1, 0xff3a4a30); });
+            break;
+        }
+
+
+        //----------------------------------------------------------------------
+        case sceneUnderwater: // BAJO EL MAR
+        {
+            c.skyBands (0xff3fb8e8, 0xff0a2a6a, h, 8);
+            // Rayos de luz
+            for (int k = 0; k < 5; ++k)
+            {
+                const int x0 = 30 + k * 60 + (int) (std::sin (t * 0.3 + k) * 10.0);
+                for (int y = 0; y < 90; ++y)
+                    if ((y + k) % 2 == 0)
+                    {
+                        const int xx = x0 + y / 3;
+                        auto col = Colour (c.px[jlimit (0, h - 1, y) * w + jlimit (0, w - 1, xx)]).brighter (0.18f).getARGB();
+                        c.fill (xx, y, 4, 1, col);
+                    }
+            }
+            // Peces lejanos (siluetas)
+            repeat (far * 2.0, 50, w, [&] (int x, int k)
+            {
+                const int fy = 20 + (int) (hash (k, 21) % 40u);
+                c.fill (x + 10, fy, 4, 2, 0xff2a5a9a);
+                c.set (x + 9, fy, 0xff2a5a9a); c.set (x + 9, fy + 1, 0xff2a5a9a);
+            });
+            // Barco hundido al fondo
+            repeat (far * 0.8, 220, w, [&] (int x, int)
+            {
+                const int bx = x + 60, by = gy - 14;
+                c.fill (bx, by, 40, 10, 0xff3a2a3a);
+                c.fill (bx + 4, by - 3, 30, 3, 0xff4a3444);
+                c.fill (bx + 18, by - 22, 2, 19, 0xff4a3444);
+                c.fill (bx + 20, by - 20, 10, 8, 0xff5a8ab0);
+                for (int px = bx + 6; px < bx + 36; px += 8) c.disc (px, by + 4, 1, 0xff1a2a4a);
+            });
+            // Burbujas que suben
+            for (int i = 0; i < 26; ++i)
+            {
+                const int bx = (int) (hash (i, 31) % (uint32_t) w) + (int) (std::sin (t * 2.0 + i) * 2.0);
+                const int by = h - (int) std::fmod (t * (10.0 + (double) (hash (i, 32) % 14u)) + (double) (hash (i, 33) % 200u), (double) h + 10.0);
+                if (i % 3 == 0) c.ring (bx, by, 2, 0xffc8f0ff);
+                else c.set (bx, by, 0xffc8f0ff);
+            }
+            // Suelo de arena
+            for (int y = gy; y < h; ++y)
+                c.fill (0, y, w, 1, y == gy ? 0xfff0d890 : ((y + 1) % 3 == 0 ? 0xffd8c078 : 0xffe8cc84));
+            // Algas que se mecen y corales
+            repeat (near * 0.7, 22, w, [&] (int x, int k)
+            {
+                const int hgt = 8 + (int) (hash (k, 34) % 14u);
+                for (int y = 0; y < hgt; ++y)
+                {
+                    const int sway = (int) std::lround (std::sin (t * 1.6 + y * 0.4 + k) * (double) y * 0.15);
+                    c.set (x + 4 + sway, gy - y, 0xff2fa060);
+                    if (y % 3 == 0) c.set (x + 5 + sway, gy - y, 0xff4fc070);
+                }
+                if (k % 3 == 0)
+                {
+                    c.fill (x + 12, gy - 6, 2, 6, 0xffff6fb4);
+                    c.fill (x + 10, gy - 9, 2, 5, 0xffff6fb4);
+                    c.fill (x + 14, gy - 8, 2, 4, 0xffff6fb4);
+                }
+                if (k % 4 == 1) star (c, x + 16, gy + 3, 0xffff9f40);
+            });
+            // Cofre del tesoro
+            repeat (near * 0.7, 160, w, [&] (int x, int)
+            {
+                c.fill (x + 80, gy - 6, 10, 6, 0xff8a5a2a);
+                c.fill (x + 80, gy - 8, 10, 2, 0xffa06a30);
+                c.fill (x + 84, gy - 5, 2, 2, 0xffffd34d);
+                if (std::fmod (t, 2.0) < 1.0) c.set (x + 88, gy - 10, 0xffffffff);
+            });
             break;
         }
 

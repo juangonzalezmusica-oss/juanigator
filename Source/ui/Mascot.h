@@ -31,6 +31,11 @@ public:
     // En su sitio de descanso "corre" sin moverse (el mundo avanza por debajo).
     void setRunsAtHome (bool shouldRun) { runsAtHome = shouldRun; }
 
+    // Maldicion (0 = cute, 1 = poseida): se va transformando poco a poco.
+    void setCurse (float amount) { curse = juce::jlimit (0.0f, 1.0f, amount); }
+    // Con el modulo "bajo el mar" lleva gafas de buceo y tubo.
+    void setDiving (bool shouldDive) { diving = shouldDive; }
+
     // Destellos que parpadean en puntos fijos (p. ej. la carcasa del móvil).
     void setTwinkles (std::vector<juce::Point<float>> points) { twinkles = std::move (points); }
 
@@ -50,6 +55,9 @@ public:
         float tail = 0.0f;       // radianes
         float squash = 1.0f;
         float talk = 0.0f;       // boca abierta 0..1
+        float curse = 0.0f;      // 0 cute .. 1 demonio
+        bool diving = false;     // gafas de buceo
+        float time = 0.0f;
     };
     static void drawGator (juce::Graphics&, juce::Point<float> feet, float scale, const Pose&);
 
@@ -80,6 +88,8 @@ private:
 
     std::vector<juce::Point<float>> twinkles;
     bool runsAtHome = false;
+    float curse = 0.0f;
+    bool diving = false;
     bool isRunningAtHome() const noexcept { return runsAtHome && mode == Mode::idle && pos.getDistanceFrom (home) < 3.0f; }
 
     juce::Rectangle<int> lastDirty;

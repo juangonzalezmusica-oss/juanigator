@@ -10,10 +10,11 @@ void Engine::prepare (double sampleRate, int maxBlockSize)
     dl.prepare (sr, maxBlock, Params::reverseLookaheadSeconds);
     lofi.prepare (sr, maxBlock);
     gr.prepare (sr, maxBlock);
+    uw.prepare (sr, maxBlock);
 
     inGain.reset (sr, 0.05);
     outGain.reset (sr, 0.05);
-    rrWasOn = dlWasOn = lfWasOn = grWasOn = false;
+    rrWasOn = dlWasOn = lfWasOn = grWasOn = uwWasOn = false;
 
     // Fuerza regenerar las IR en la siguiente llamada a updateIRs.
     rrKey = {};
@@ -110,6 +111,13 @@ void Engine::processChunk (juce::AudioBuffer<float>& b, int n, const ParamValues
         gr.process (b, n, p, wetOnly ? 0.0f : dryGainFor (p.grMix), wetGainFor (p.grMix));
     }
     grWasOn = p.grOn;
+
+    if (p.uwOn)
+    {
+        if (! uwWasOn) uw.reset();
+        uw.process (b, n, p, dryGainFor (p.uwMix), wetGainFor (p.uwMix));
+    }
+    uwWasOn = p.uwOn;
 
     outGain.applyGain (b, n);
 }

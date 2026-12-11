@@ -18,7 +18,6 @@ namespace PID
     inline constexpr auto rrPreDelay = "rrPreDelay";
     inline constexpr auto rrLowCut   = "rrLowCut";
     inline constexpr auto rrHighCut  = "rrHighCut";
-    inline constexpr auto rrMix      = "rrMix";
 
     // 2. Reverse Delay
     inline constexpr auto dlOn       = "dlOn";
@@ -27,7 +26,6 @@ namespace PID
     inline constexpr auto dlLowCut   = "dlLowCut";
     inline constexpr auto dlHighCut  = "dlHighCut";
     inline constexpr auto dlPingPong = "dlPingPong";
-    inline constexpr auto dlMix      = "dlMix";
 
     // 3. Lo-Fi
     inline constexpr auto lfOn      = "lfOn";
@@ -54,6 +52,12 @@ namespace PID
     inline constexpr auto grSpace   = "grSpace";
     inline constexpr auto grFreeze  = "grFreeze";
     inline constexpr auto grMix     = "grMix";
+
+    // 5. Bajo el mar
+    inline constexpr auto uwOn    = "uwOn";
+    inline constexpr auto uwSink  = "uwSink";
+    inline constexpr auto uwWaves = "uwWaves";
+    inline constexpr auto uwMix   = "uwMix";
 }
 
 namespace Params

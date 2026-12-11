@@ -5,7 +5,7 @@ using Theme::u8;
 
 namespace
 {
-    constexpr int editorW = 1240, editorH = 740;
+    constexpr int editorW = 1240, editorH = 820;
 
     // Móvil de tapa abierto: cuerpo, marco y pantalla (donde vive el plugin)
     const Rectangle<float> bodyRect   { 16.0f, 12.0f, 1208.0f, 664.0f };
@@ -18,6 +18,12 @@ namespace
     const Rectangle<int> groundBand { 48, 552, 1144, 98 };
     const Rectangle<int> panelsArea { 82, 182, 1076, 372 };
     const Rectangle<int> lcdBox     { 318, 50, 592, 116 };
+
+    // Parte de abajo del movil (teclado) con el modulo 5
+    const Rectangle<float> baseRect   { 16.0f, 686.0f, 1208.0f, 126.0f };
+    const Rectangle<int>   uwArea     { 262, 706, 716, 98 };
+    const Rectangle<int>   diceArea   { 66, 134, 150, 42 };
+    const Colour uwAccent { 0xff2fb8d8 };
 }
 
 namespace UI
@@ -338,6 +344,26 @@ void ModulePanel::drawBackground (Graphics& g) const
 
 void ModulePanel::resized()
 {
+    if (horizontal)
+    {
+        auto r = getLocalBounds().reduced (12, 8);
+        power.setBounds (18, getHeight() - 42, 64, 28);
+        if (screenHeight > 0)
+        {
+            screen.setBounds (r.removeFromRight (screenHeight).reduced (0, 4));
+            r.removeFromRight (8);
+        }
+        r.removeFromLeft (168);
+        rowRects = { r };
+        const int n = (int) cells.size();
+        for (int i = 0; i < n; ++i)
+        {
+            Rectangle<int> cell (r.getX() + i * r.getWidth() / jmax (1, n), r.getY(), r.getWidth() / jmax (1, n), r.getHeight());
+            cells[(size_t) i].comp->setBounds (cell.reduced (2, 0));
+        }
+        return;
+    }
+
     auto r = getLocalBounds().reduced (12, 10);
     power.setBounds (Rectangle<int> (getWidth() - 74, 13, 60, 28));
     r.removeFromTop (38);
@@ -418,6 +444,67 @@ void MiniScreen::paint (Graphics& g)
 }
 
 //==============================================================================
+void DiceButton::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    auto die = Rectangle<float> (r.getHeight() - 4.0f, r.getHeight() - 4.0f).withPosition (r.getX() + 2.0f, r.getY() + 2.0f);
+    const float s = die.getWidth();
+
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.addTransform (AffineTransform::rotation (angle, die.getCentreX(), die.getCentreY()));
+        g.setColour (Colour (0x40a0306a));
+        g.fillRoundedRectangle (die.translated (0.0f, 3.0f), s * 0.22f);
+        Theme::glossyRoundedRect (g, die, s * 0.22f, hover ? Colour (0xffffe6f2) : Colours::white, 0.7f);
+        g.setColour (Theme::rrAccent);
+        g.drawRoundedRectangle (die.reduced (0.8f), s * 0.22f, 1.8f);
+
+        // Puntos (corazoncitos) de la cara que toca
+        static const float pts[7][6][2] = {
+            {}, { { 0.5f, 0.5f } },
+            { { 0.27f, 0.27f }, { 0.73f, 0.73f } },
+            { { 0.27f, 0.27f }, { 0.5f, 0.5f }, { 0.73f, 0.73f } },
+            { { 0.27f, 0.27f }, { 0.73f, 0.27f }, { 0.27f, 0.73f }, { 0.73f, 0.73f } },
+            { { 0.27f, 0.27f }, { 0.73f, 0.27f }, { 0.5f, 0.5f }, { 0.27f, 0.73f }, { 0.73f, 0.73f } },
+            { { 0.27f, 0.25f }, { 0.73f, 0.25f }, { 0.27f, 0.5f }, { 0.73f, 0.5f }, { 0.27f, 0.75f }, { 0.73f, 0.75f } },
+        };
+        const float ps = s * 0.2f;
+        for (int i = 0; i < face; ++i)
+        {
+            const float px = die.getX() + pts[face][i][0] * s, py = die.getY() + pts[face][i][1] * s;
+            g.setColour (Theme::rrAccent);
+            g.fillPath (Theme::heart ({ px - ps * 0.5f, py - ps * 0.45f, ps, ps * 0.9f }));
+        }
+    }
+
+    Theme::stickerText (g, "DADO", r.withTrimmedLeft (s + 10.0f), Theme::cute (22.0f), Colours::white,
+                        Theme::shellEdge.darker (0.2f), 5.0f, Justification::centredLeft);
+}
+
+void DiceButton::mouseDown (const MouseEvent&)
+{
+    if (rolling) return;
+    rolling = true;
+    ticks = 0;
+    startTimerHz (30);
+}
+
+void DiceButton::timerCallback()
+{
+    ++ticks;
+    face = 1 + rng.nextInt (6);
+    angle = (float) std::sin (ticks * 0.9) * 0.5f * (1.0f - (float) ticks / 22.0f);
+    if (ticks >= 22)
+    {
+        stopTimer();
+        rolling = false;
+        angle = 0.0f;
+        if (onRolled) onRolled (face);
+    }
+    repaint();
+}
+
+//==============================================================================
 void DragZone::paint (Graphics& g)
 {
     const bool ready = file.existsAsFile();
@@ -441,7 +528,7 @@ void DragZone::paint (Graphics& g)
 
         g.setColour (Colours::white);
         g.setFont (Theme::cute (14.0f));
-        g.drawFittedText (u8 ("\xc2\xa1" "ARR\xc3\x81STRAME!"), r.withTrimmedLeft (50.0f).toNearestInt(), Justification::centred, 2);
+        g.drawFittedText (u8 ("ARRASTRAME!"), r.withTrimmedLeft (50.0f).toNearestInt(), Justification::centred, 2);
     }
     else
     {
@@ -454,7 +541,7 @@ void DragZone::paint (Graphics& g)
         g.fillPath (dashed);
         g.setColour (Theme::lcdText.withAlpha (0.55f));
         g.setFont (Theme::lcd (11.5f));
-        g.drawFittedText (u8 ("MMS VAC\xc3\x8dO\n(aqu\xc3\xad sale tu WAV)"), r.reduced (6.0f).toNearestInt(), Justification::centred, 2);
+        g.drawFittedText (u8 ("MMS VACIO\n(aqui sale tu WAV)"), r.reduced (6.0f).toNearestInt(), Justification::centred, 2);
     }
 }
 
@@ -474,8 +561,9 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
       rrPanel (p.apvts, "1 REVERSE REVERB", u8 ("Swell de reverb que entra en la voz"), PID::rrOn, Theme::rrAccent),
       dlPanel (p.apvts, "2 REVERSE DELAY", u8 ("Ecos que crecen hacia la voz"), PID::dlOn, Theme::dlAccent),
-      lfPanel (p.apvts, "3 LO-FI", u8 ("Cinta, wobble, distorsi\xc3\xb3n y chorus"), PID::lfOn, Theme::lfAccent),
-      grPanel (p.apvts, "4 GRANULAR ATMOS", u8 ("Nubes de granos atmosf\xc3\xa9ricas"), PID::grOn, Theme::grAccent),
+      lfPanel (p.apvts, "3 LO-FI", u8 ("Cinta, wobble, distorsion y chorus"), PID::lfOn, Theme::lfAccent),
+      grPanel (p.apvts, "4 GRANULAR ATMOS", "Nubes de granos", PID::grOn, Theme::grAccent),
+      uwPanel (p.apvts, "5 BAJO EL MAR", "Hundir, olas y mix", PID::uwOn, uwAccent),
       inKnob (p.apvts, PID::inGain, "INPUT", Theme::rrAccent),
       outKnob (p.apvts, PID::outGain, "OUTPUT", Theme::rrAccent),
       wetOnlyToggle (p.apvts, PID::printWetOnly, "SOLO EFECTO", Theme::rrAccent)
@@ -486,7 +574,6 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     // 1. Reverse Reverb
     registerControl (PID::rrDecay,    rrPanel.addKnob (PID::rrDecay, "DECAY", 0, 0), false);
     registerControl (PID::rrPreDelay, rrPanel.addKnob (PID::rrPreDelay, "PRE-DELAY", 1, 0), false);
-    registerControl (PID::rrMix,      rrPanel.addKnob (PID::rrMix, "MIX", 2, 0), false);
     registerControl (PID::rrLowCut,   rrPanel.addKnob (PID::rrLowCut, "LOW CUT", 0, 1), false);
     registerControl (PID::rrHighCut,  rrPanel.addKnob (PID::rrHighCut, "HIGH CUT", 1, 1), false);
     registerControl (PID::rrOn,       rrPanel.getPower(), true);
@@ -494,7 +581,6 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     // 2. Reverse Delay
     registerControl (PID::dlRate,     dlPanel.addCombo (PID::dlRate, 0, 0), true);
     registerControl (PID::dlPingPong, dlPanel.addToggle (PID::dlPingPong, "PING-PONG", 1, 0), true);
-    registerControl (PID::dlMix,      dlPanel.addKnob (PID::dlMix, "MIX", 1, 1), false);
     registerControl (PID::dlFeedback, dlPanel.addKnob (PID::dlFeedback, "FEEDBACK", 0, 1), false);
     registerControl (PID::dlLowCut,   dlPanel.addKnob (PID::dlLowCut, "LOW CUT", 0, 2), false);
     registerControl (PID::dlHighCut,  dlPanel.addKnob (PID::dlHighCut, "HIGH CUT", 1, 2), false);
@@ -526,11 +612,19 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     registerControl (PID::grFreeze,  grPanel.addToggle (PID::grFreeze, "FREEZE", 0, 2), true);
     registerControl (PID::grOn,      grPanel.getPower(), true);
 
+    // 5. Bajo el mar
+    registerControl (PID::uwSink,  uwPanel.addKnob (PID::uwSink, "HUNDIR", 0, 0), false);
+    registerControl (PID::uwWaves, uwPanel.addKnob (PID::uwWaves, "OLAS", 1, 0), false);
+    registerControl (PID::uwMix,   uwPanel.addKnob (PID::uwMix, "MIX", 2, 0), false);
+    registerControl (PID::uwOn,    uwPanel.getPower(), true);
+
     // Distribución de filas (alto disponible por panel: 314 px)
     rrPanel.setLayout ({ 120, 120 }, 68);
     dlPanel.setLayout ({ 44, 98, 98 }, 68);
     lfPanel.setLayout ({ 78, 78, 78, 78 }, 0, true);
     grPanel.setLayout ({ 86, 86, 86 }, 50);
+    uwPanel.setLayout ({ 82 }, 220);
+    uwPanel.setHorizontal (true);
     setupScreens();
 
     // Globales
@@ -538,7 +632,9 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     registerControl (PID::outGain, outKnob, false);
     registerControl (PID::printWetOnly, wetOnlyToggle, true);
 
-    for (auto* c : std::initializer_list<Component*> { &rrPanel, &dlPanel, &lfPanel, &grPanel, &inKnob, &outKnob,
+    dice.onRolled = [this] (int face) { rollDice (face); };
+
+    for (auto* c : std::initializer_list<Component*> { &rrPanel, &dlPanel, &lfPanel, &grPanel, &uwPanel, &dice, &inKnob, &outKnob,
                                                        &captureButton, &revealButton, &wetOnlyToggle,
                                                        &statusLabel, &latencyLabel, &dragZone })
         addAndMakeVisible (c);
@@ -584,6 +680,7 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     mascot.setVisible (false);
 
     // Modo terror (distorsión): capa por encima de todo salvo la intro
+    addAndMakeVisible (water);
     horror.setScreenArea (screenRect.toFloat());
     addAndMakeVisible (horror);
 
@@ -596,7 +693,7 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
         if (proc.apvts.getRawParameterValue (PID::distOn)->load() < 0.5f)
         {
             mascot.setVisible (true);
-            mascot.say (u8 ("\xc2\xa1" "Hola! \xc2\xbf" "Hacemos un temazo?"), 4.0);
+            mascot.say (u8 ("Hola! Hacemos un temazo?"), 4.0);
         }
     });
     addAndMakeVisible (*intro);
@@ -660,7 +757,7 @@ void JuanigatorEditor::setupScreens()
         const int gap = 1 + (int) (val (PID::rrPreDelay) * N * 0.1f);
         const int rampEnd = voiceX0 - gap;
         const int len = jmax (4, (int) ((0.18f + 0.62f * val (PID::rrDecay)) * (float) rampEnd));
-        const float mix = 0.6f + 0.4f * val (PID::rrMix);
+        const float mix = 1.0f;
         const float lo = val (PID::rrLowCut), hi = val (PID::rrHighCut);
         const auto accent = Theme::rrAccent;
 
@@ -696,7 +793,7 @@ void JuanigatorEditor::setupScreens()
         const int spacing = 3 + (int) (val (PID::dlRate) * (float) N * 0.16f);
         const float fb = 0.3f + 0.62f * val (PID::dlFeedback);
         const bool pingPong = val (PID::dlPingPong) > 0.5f;
-        const float mix = 0.7f + 0.3f * val (PID::dlMix);
+        const float mix = 1.0f;
         const auto accent = Theme::dlAccent;
         const int mid = base / 2 + 1;
 
@@ -759,6 +856,118 @@ void JuanigatorEditor::setupScreens()
             }
         }
     });
+
+    // 5. Bajo el mar: peces y burbujas, mas oscuro cuanto mas hundido
+    uwPanel.getScreen().setPainter ([val] (Graphics& g, Rectangle<float> r, float px, double t)
+    {
+        Pix p { g, r, px };
+        const int N = p.cols(), M = p.rows();
+        const float sink = val (PID::uwSink), waves = val (PID::uwWaves);
+        // Agua (degradado por profundidad)
+        for (int y = 0; y < M; ++y)
+        {
+            const float k = (float) y / (float) jmax (1, M - 1);
+            const auto col = Colour (0xff7fd8f0).interpolatedWith (Colour (0xff1a4a9a), jlimit (0.0f, 1.0f, k * 0.6f + sink * 0.6f));
+            for (int x = 0; x < N; ++x) p.dot (x, y, col);
+        }
+        // Superficie con olas
+        for (int x = 0; x < N; ++x)
+        {
+            const int sy = (int) std::lround (1.5 + std::sin (x * 0.35 + t * (1.0 + waves * 4.0)) * (0.5 + waves * 1.5));
+            for (int y = 0; y <= sy; ++y) p.dot (x, y, Colour (0xffdff6ff));
+        }
+        // Peces
+        for (int i = 0; i < 3; ++i)
+        {
+            const double speed = 4.0 + i * 2.0 + waves * 6.0;
+            const int fx = (int) std::fmod (t * speed + i * 17.0, (double) N + 8.0) - 4;
+            const int fy = (int) (M * (0.45f + 0.15f * (float) i)) + (int) std::lround (std::sin (t * 2.0 + i) * 1.0);
+            const auto fc = i == 0 ? Colour (0xffff9f40) : (i == 1 ? Colour (0xffff6fb4) : Colour (0xffffe066));
+            p.dot (fx, fy, fc); p.dot (fx + 1, fy, fc); p.dot (fx + 2, fy, fc);
+            p.dot (fx + 1, fy - 1, fc); p.dot (fx + 1, fy + 1, fc);
+            p.dot (fx - 1, fy - 1, fc); p.dot (fx - 1, fy + 1, fc);
+            p.dot (fx + 2, fy - 1, Colour (0xff2a1a26));
+        }
+        // Burbujas
+        const int bubbles = 3 + (int) (sink * 9.0f);
+        Random rnd (55);
+        for (int i = 0; i < bubbles; ++i)
+        {
+            const int bx = rnd.nextInt (jmax (1, N));
+            const double sp = 3.0 + rnd.nextDouble() * 4.0;
+            const int by = M - 1 - (int) std::fmod (t * sp + rnd.nextDouble() * M, (double) M);
+            p.dot (bx, by, Colours::white.withAlpha (0.85f));
+        }
+        // Arena y alga
+        for (int x = 0; x < N; ++x) p.dot (x, M - 1, Colour (0xfff0d890));
+        for (int y = 0; y < 5; ++y)
+            p.dot (N - 6 + (int) std::lround (std::sin (t * 2.0 + y * 0.6) * (y * 0.3)), M - 2 - y, Colour (0xff2fa060));
+    });
+}
+
+void JuanigatorEditor::rollDice (int face)
+{
+    auto& st = proc.apvts;
+    Random r;
+    auto set = [&st] (const char* id, float value)
+    {
+        if (auto* prm = st.getParameter (id))
+        {
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost (prm->convertTo0to1 (value));
+            prm->endChangeGesture();
+        }
+    };
+    auto range = [&r] (float lo, float hi) { return lo + r.nextFloat() * (hi - lo); };
+    auto logRange = [&r] (float lo, float hi) { return lo * std::pow (hi / lo, r.nextFloat()); };
+    auto chance = [&r] (float pr) { return r.nextFloat() < pr ? 1.0f : 0.0f; };
+
+    // 1. Reverse reverb
+    set (PID::rrDecay, range (0.8f, 3.2f));
+    set (PID::rrPreDelay, range (0.0f, 120.0f));
+    set (PID::rrLowCut, logRange (80.0f, 500.0f));
+    set (PID::rrHighCut, logRange (3000.0f, 14000.0f));
+
+    // 2. Reverse delay (divisiones utiles: 1/16, 1/8, 1/8D, 1/4, 1/4D, 1/2)
+    static const int rates[] { 2, 5, 6, 8, 9, 10 };
+    set (PID::dlRate, (float) rates[r.nextInt (6)]);
+    set (PID::dlFeedback, range (20.0f, 75.0f));
+    set (PID::dlLowCut, logRange (100.0f, 600.0f));
+    set (PID::dlHighCut, logRange (2500.0f, 10000.0f));
+    set (PID::dlPingPong, chance (0.6f));
+
+    // 3. Lo-Fi (la distorsion no se toca: despierta a la cocodrila demonio)
+    set (PID::tapeOn, chance (0.75f));
+    set (PID::tapeDrive, range (10.0f, 75.0f));
+    set (PID::wobOn, chance (0.6f));
+    set (PID::wobDepth, range (10.0f, 70.0f));
+    set (PID::wobRate, logRange (0.2f, 3.0f));
+    set (PID::distDrive, range (10.0f, 60.0f));
+    set (PID::distTone, range (30.0f, 80.0f));
+    set (PID::choOn, chance (0.5f));
+    set (PID::choRate, logRange (0.1f, 2.0f));
+    set (PID::choDepth, range (15.0f, 70.0f));
+    set (PID::lfMix, range (60.0f, 100.0f));
+
+    // 4. Granular
+    static const float pitches[] { -12, -7, -5, 0, 0, 0, 5, 7, 12 };
+    set (PID::grSize, logRange (40.0f, 400.0f));
+    set (PID::grDensity, logRange (4.0f, 35.0f));
+    set (PID::grSpray, range (0.0f, 600.0f));
+    set (PID::grPitch, pitches[r.nextInt (9)]);
+    set (PID::grReverse, range (0.0f, 70.0f));
+    set (PID::grSpace, range (20.0f, 95.0f));
+    set (PID::grMix, range (25.0f, 75.0f));
+
+    // 5. Bajo el mar
+    set (PID::uwSink, range (20.0f, 90.0f));
+    set (PID::uwWaves, range (10.0f, 90.0f));
+    set (PID::uwMix, range (50.0f, 100.0f));
+
+    mascot.goTo (getLocalArea (&dice, dice.getLocalBounds()).toFloat(), true);
+    static const char* lines[] { "Ha salido un 1... a ver que pasa", "Un 2! Sorpresa sonora", "Un 3! Esto promete",
+                                 "Un 4! Vamos a probar", "Un 5! Que suerte", "Un 6! Tirada perfecta" };
+    mascot.say (lines[jlimit (1, 6, face) - 1], 3.5);
 }
 
 void JuanigatorEditor::registerControl (const String& paramID, Component& c, bool isButton)
@@ -810,17 +1019,45 @@ void JuanigatorEditor::renderBackground (float scale)
                     g.fillEllipse ((float) x - 2.0f, (float) y - 2.0f, 4.0f, 4.0f);
             }
 
-        // Mitad del teclado asomando por debajo de la bisagra
-        auto keypad = Rectangle<float> (40.0f, 690.0f, 1160.0f, 90.0f);
+        // Parte de abajo del movil (teclado), donde vive el modulo 5
         g.setColour (Colour (0x50a0306a));
-        g.fillRoundedRectangle (keypad.translated (0.0f, 4.0f), 40.0f);
-        g.setGradientFill (ColourGradient (Theme::shellBottom, 0.0f, keypad.getY(), Theme::shellTop, 0.0f, keypad.getBottom(), false));
-        g.fillRoundedRectangle (keypad, 40.0f);
-        for (int i = 0; i < 9; ++i)
+        g.fillRoundedRectangle (baseRect.translated (0.0f, 5.0f), 44.0f);
+        g.setGradientFill (ColourGradient (Theme::shellBottom, 0.0f, baseRect.getY(), Theme::shellTop, 0.0f, baseRect.getBottom(), false));
+        g.fillRoundedRectangle (baseRect, 44.0f);
         {
-            auto key = Rectangle<float> (92.0f, 26.0f).withCentre ({ 240.0f + (float) i * 95.0f, 724.0f });
-            Theme::glossyRoundedRect (g, key, 13.0f, i == 4 ? Theme::rrAccent : Colour (0xfffff0f7), 0.8f);
+            Random glitterB (77);
+            for (int i = 0; i < 500; ++i)
+            {
+                g.setColour (Colours::white.withAlpha (0.15f + glitterB.nextFloat() * 0.45f));
+                const float sz = 1.2f + glitterB.nextFloat() * 1.3f;
+                g.fillEllipse (baseRect.getX() + glitterB.nextFloat() * baseRect.getWidth(),
+                               baseRect.getY() + glitterB.nextFloat() * baseRect.getHeight(), sz, sz);
+            }
         }
+        g.setColour (Theme::shellEdge);
+        g.drawRoundedRectangle (baseRect.reduced (1.0f), 44.0f, 2.5f);
+
+        // Cruceta con corazon (izquierda)
+        auto pad = Rectangle<float> (84.0f, 84.0f).withCentre ({ 152.0f, 752.0f });
+        Theme::glossyRoundedRect (g, pad, 42.0f, Colour (0xffffd6ea), 0.8f);
+        g.setColour (Theme::shellEdge);
+        g.drawEllipse (pad.reduced (1.0f), 1.5f);
+        g.setColour (Theme::rrAccent);
+        g.fillPath (Theme::heart (pad.withSizeKeepingCentre (30.0f, 27.0f)));
+        for (int k = 0; k < 4; ++k)
+        {
+            const float ang = (float) k * MathConstants<float>::halfPi;
+            const auto c = pad.getCentre() + Point<float> (std::cos (ang), std::sin (ang)) * 31.0f;
+            g.fillEllipse (c.x - 3.0f, c.y - 3.0f, 6.0f, 6.0f);
+        }
+
+        // Teclitas (derecha)
+        for (int row = 0; row < 2; ++row)
+            for (int col = 0; col < 3; ++col)
+            {
+                auto key = Rectangle<float> (60.0f, 28.0f).withCentre ({ 1030.0f + (float) col * 68.0f, 730.0f + (float) row * 44.0f });
+                Theme::glossyRoundedRect (g, key, 14.0f, (row == 0 && col == 1) ? Theme::rrAccent : Colour (0xfffff0f7), 0.8f);
+            }
 
         // Cuerpo del móvil
         g.setColour (Colour (0x50a0306a));
@@ -903,7 +1140,7 @@ void JuanigatorEditor::renderBackground (float scale)
     // Logo
     Theme::stickerText (g, "Juanigator", { 62.0f, 52.0f, 240.0f, 56.0f }, Theme::cute (42.0f),
                         Colours::white, Theme::shellEdge.darker (0.2f), 7.0f);
-    Theme::stickerText (g, u8 ("mini fx phone \xc2\xb7 v" JucePlugin_VersionString), { 66.0f, 108.0f, 230.0f, 20.0f },
+    Theme::stickerText (g, u8 ("mini fx phone - v" JucePlugin_VersionString), { 66.0f, 108.0f, 230.0f, 20.0f },
                         Theme::cute (14.0f), Colours::white, Theme::shellEdge.darker (0.2f), 3.5f);
 
     // Pantalla LCD de estado (cajita tipo videojuego)
@@ -938,7 +1175,7 @@ void JuanigatorEditor::renderBackground (float scale)
     g.drawRoundedRectangle (gains, 18.0f, 1.5f);
 
     // Tarjetas de los módulos
-    for (auto* panel : { &rrPanel, &dlPanel, &lfPanel, &grPanel })
+    for (auto* panel : { &rrPanel, &dlPanel, &lfPanel, &grPanel, &uwPanel })
     {
         Graphics::ScopedSaveState ss (g);
         g.addTransform (AffineTransform::translation ((float) panel->getX(), (float) panel->getY()));
@@ -985,6 +1222,9 @@ void JuanigatorEditor::resized()
         body.removeFromLeft (gap);
     }
 
+    uwPanel.setBounds (uwArea);
+    dice.setBounds (diceArea);
+
     latencyLabel.setBounds (editorW - 520, 676, 380, 16);
 
     mascot.setBounds (getLocalBounds());
@@ -1004,6 +1244,7 @@ void JuanigatorEditor::resized()
     }
     mascot.setTwinkles (std::move (tw));
 
+    water.setBounds (getLocalBounds());
     horror.setBounds (getLocalBounds());
     if (intro) intro->setBounds (getLocalBounds());
 }
@@ -1015,26 +1256,45 @@ void JuanigatorEditor::timerCallback()
     for (auto* panel : { &rrPanel, &dlPanel, &grPanel })
         panel->getScreen().advance (now);
 
-    // Modo terror: se enciende con la distorsión (cuando la intro ya ha terminado)
+    uwPanel.getScreen().advance (now);
+
     const bool introRunning = intro != nullptr && intro->isVisible();
-    const bool distortion = proc.apvts.getRawParameterValue (PID::distOn)->load() > 0.5f;
+    auto& st = proc.apvts;
+
+    // Bajo el mar: el agua sube y la cocodrila se pone las gafas
+    const bool underwater = st.getRawParameterValue (PID::uwOn)->load() > 0.5f;
+    water.setActive (underwater && ! introRunning);
+    water.setDepth (st.getRawParameterValue (PID::uwSink)->load() * 0.01f);
+    water.update (now);
+    mascot.setDiving (underwater && water.getAmount() > 0.4f);
+
+    // Modo terror: la distorsion lanza una maldicion que llega poco a poco
+    const bool distortion = st.getRawParameterValue (PID::distOn)->load() > 0.5f;
     horror.setActive (distortion && ! introRunning);
     horror.update (now, getMouseXYRelative().toFloat());
-    if (horror.getLevel() > 0.0f)
+    const float curse = horror.getLevel();
+    mascot.setCurse (curse / HorrorOverlay::faceThreshold);
+    mascot.setVisible (! introRunning && curse < HorrorOverlay::faceThreshold);
+
+    if (distortion && ! introRunning)
     {
-        mascot.setVisible (false);
-        world.setOverride (! horror.isFullyOn() && ! distortion ? -1
-                           : (horror.isCemetery() ? PixelWorld::sceneCemetery : PixelWorld::sceneHaunted));
+        static const float stages[] { 0.04f, 0.25f, 0.5f, 0.7f };
+        static const char* lines[] { "Uy... me noto rara", "Algo me esta pasando...", "No puedo... controlarlo...", "CORRE" };
+        while (curseStage < 4 && curse >= stages[curseStage])
+            mascot.say (lines[curseStage++], 3.0);
     }
+    else if (curse <= 0.0f)
+        curseStage = 0;
+
+    if (curse >= 0.45f)
+        world.setOverride (horror.isCemetery() ? PixelWorld::sceneCemetery : PixelWorld::sceneHaunted);
+    else if (water.isSubmerged())
+        world.setOverride (PixelWorld::sceneUnderwater);
     else
         world.setOverride (-1);
 
     if (horror.justTurnedOff())
-    {
-        mascot.resetToHome();
-        mascot.setVisible (true);
-        mascot.say (u8 ("Uff... quÃ© pesadilla. Â¡Vuelvo a ser cute!"), 4.0);
-    }
+        mascot.say ("Uff... que pesadilla. Vuelvo a ser cute!", 4.0);
 
     // Mundo de 8 bits: solo se repintan las franjas visibles (o todo durante la transición).
     world.update (Time::getMillisecondCounterHiRes() * 0.001 - worldStart);
@@ -1064,10 +1324,10 @@ void JuanigatorEditor::timerCallback()
         const auto& id = paramIDs[pendingTarget];
         if (auto* param = proc.apvts.getRawParameterValue (id); param != nullptr && param->load() > 0.5f)
         {
-            if (id == PID::rrOn)      mascot.say (u8 ("\xc2\xa1Que entre ese swell!"), 3.0);
-            else if (id == PID::dlOn) mascot.say (u8 ("\xc2\xa1" "Ecos al rev\xc3\xa9s, qu\xc3\xa9 locura!"), 3.0);
-            else if (id == PID::lfOn) mascot.say (u8 ("\xc2\xa1Modo cassette ON!"), 3.0);
-            else if (id == PID::grOn) mascot.say (u8 ("\xc2\xa1Nubes de granos!"), 3.0);
+            if (id == PID::rrOn)      mascot.say (u8 ("Que entre ese swell!"), 3.0);
+            else if (id == PID::dlOn) mascot.say (u8 ("Ecos al reves, que locura!"), 3.0);
+            else if (id == PID::lfOn) mascot.say (u8 ("Modo cassette ON!"), 3.0);
+            else if (id == PID::grOn) mascot.say (u8 ("Nubes de granos!"), 3.0);
         }
         pendingTarget = -1;
     }
@@ -1105,7 +1365,7 @@ void JuanigatorEditor::updateStatus()
             break;
         case S::done:
             captureButton.setButtonText ("CAPTURE");
-            statusLabel.setText (u8 ("Listo! Su\xc3\xa9ltalo en el COMP\xc3\x81S ") + String (result.startBar)
+            statusLabel.setText (u8 ("Listo! Sueltalo en el COMPAS ") + String (result.startBar)
                                  + (result.truncatedAtSongStart ? u8 (" (inicio recortado)") : String()),
                                  dontSendNotification);
             break;
@@ -1118,10 +1378,10 @@ void JuanigatorEditor::updateStatus()
     if (s != lastPrintState)
     {
         if (s == S::recording)
-            mascot.say (u8 ("\xc2\xa1Grabando! Dale ca\xc3\xb1" "a"), 3.0);
+            mascot.say (u8 ("Grabando! Dale fuerte"), 3.0);
         else if (s == S::done)
         {
-            mascot.say (u8 ("\xc2\xa1Print listo! Arr\xc3\xa1stralo al comp\xc3\xa1s ") + String (result.startBar), 5.0);
+            mascot.say (u8 ("Print listo! Arrastralo al compas ") + String (result.startBar), 5.0);
             mascot.goTo (getLocalArea (&dragZone, dragZone.getLocalBounds()).toFloat(), true);
         }
         else if (s == S::error)

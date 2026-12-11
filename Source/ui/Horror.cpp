@@ -14,20 +14,20 @@ namespace
     const char* phrasesApproach[] = {
         "Te estoy viendo...",
         "No cierres el plugin...",
-        "M\xc3\xa1s cerca...",
-        "\xc2\xbfPor qu\xc3\xa9 tiemblas?",
-        "Tu mezcla ahora es m\xc3\xad" "a",
-        "Sube la distorsi\xc3\xb3n...",
-        "Puedo o\xc3\xadr tu voz...",
+        "Mas cerca...",
+        "Por que tiemblas?",
+        "Tu mezcla ahora es mia",
+        "Sube la distorsion...",
+        "Puedo oir tu voz...",
         "No me apagues...",
-        "Ya no soy tan cute, \xc2\xbf" "eh?",
-        "Detr\xc3\xa1s de ti...",
+        "Ya no soy tan cute, eh?",
+        "Detras de ti...",
     };
 
     const char* phrasesHit[] = {
-        "\xc2\xbf" "Eso es todo?",
-        "Me has hecho da\xc3\xb1o...",
-        "Volver\xc3\xa9...",
+        "Eso es todo?",
+        "Me has hecho pupa...",
+        "Volvere...",
         "Grrrrr...",
     };
 
@@ -70,7 +70,7 @@ void HorrorOverlay::setActive (bool shouldBeActive)
 {
     if (shouldBeActive == active) return;
     active = shouldBeActive;
-    glitchUntil = now + (active ? 0.8 : 0.5);
+    glitchUntil = now + 0.15;
 
     if (active)
     {
@@ -99,10 +99,13 @@ void HorrorOverlay::update (double time, Point<float> mouse)
     lastNow = now;
     mousePos = mouse;
 
+    // La maldicion llega poco a poco y se rompe algo mas rapido
     const float before = level;
-    level = jlimit (0.0f, 1.0f, level + (active ? dt / 0.7f : -dt / 0.6f));
+    level = jlimit (0.0f, 1.0f, level + (active ? dt / (float) curseSeconds : -dt / 3.0f));
     if (before > 0.0f && level <= 0.0f)
         turnedOffFlag = true;
+    if (before < faceThreshold && level >= faceThreshold)
+        glitchUntil = now + 0.6;   // aparece la cara de golpe tras la transformacion
 
     if (level <= 0.0f)
     {
@@ -114,22 +117,22 @@ void HorrorOverlay::update (double time, Point<float> mouse)
     {
         elapsed = now - activatedAt;
 
-        // Se acerca poco a poco (unos 25 s hasta estar encima)
-        if (elapsed > 0.8)
-            approach = jmin (1.0f, approach + dt / 25.0f);
+        // Cuando la maldicion es completa, se acerca poco a poco
+        if (level >= 1.0f)
+            approach = jmin (1.0f, approach + dt / 18.0f);
 
         if (elapsed >= leaveAfter)
         {
             const float before2 = leave;
             leave = jmin (1.0f, (float) (elapsed - leaveAfter) / 2.5f);
             if (before2 <= 0.0f && leave > 0.0f)
-                say (String::fromUTF8 ("Me voy... pero sigo aqu\xc3\xad"));
+                say (String::fromUTF8 ("Me voy... pero sigo aqui"));
             if (before2 < 1.0f && leave >= 1.0f)
                 glitchUntil = now + 0.4;
         }
 
         // Frases
-        if (leave <= 0.0f && elapsed > nextPhrase && now > phraseUntil)
+        if (level >= 1.0f && leave <= 0.0f && elapsed > nextPhrase && now > phraseUntil)
         {
             say (String::fromUTF8 (phrasesApproach[phraseIndex++ % 10]));
             nextPhrase = elapsed + 6.0 + Random::getSystemRandom().nextFloat() * 4.0;
@@ -145,7 +148,7 @@ void HorrorOverlay::update (double time, Point<float> mouse)
     blink = jmax (0.0f, blink - dt * 6.0f);
 
     // Parpadeos de luz aleatorios
-    if (elapsed > nextFlicker)
+    if (elapsed > nextFlicker && level > 0.3f && Random::getSystemRandom().nextFloat() < level)
     {
         flickerUntil = now + 0.06 + Random::getSystemRandom().nextFloat() * 0.12;
         nextFlicker = elapsed + 1.5 + Random::getSystemRandom().nextFloat() * 5.0;
@@ -170,7 +173,7 @@ void HorrorOverlay::update (double time, Point<float> mouse)
 
 Rectangle<float> HorrorOverlay::faceBounds() const
 {
-    if (level <= 0.0f || leave >= 1.0f || screenArea.isEmpty())
+    if (faceAlpha() <= 0.0f || leave >= 1.0f || screenArea.isEmpty())
         return {};
 
     const float a = std::pow (approach, 1.4f);
@@ -186,7 +189,7 @@ Rectangle<float> HorrorOverlay::faceBounds() const
 
 bool HorrorOverlay::hitTest (int x, int y)
 {
-    if (! active || level < 0.5f) return false;
+    if (! active || faceAlpha() < 0.5f) return false;
     const auto fb = faceBounds();
     if (fb.isEmpty()) return false;
     // Solo la cabeza (elipse interior), el resto del plugin sigue clicable
@@ -481,7 +484,8 @@ void HorrorOverlay::drawDemonFace (Graphics& g, Rectangle<float> r, float squint
 //==============================================================================
 void HorrorOverlay::drawBlood (Graphics& g) const
 {
-    const float grow = (float) jmin (1.0, elapsed / 8.0);
+    const float grow = jlimit (0.0f, 1.0f, (level - 0.3f) / 0.7f);
+    if (grow <= 0.0f) return;
     const auto top = screenArea.getY() - 2.0f;
     Random r (4242);
 
@@ -506,32 +510,31 @@ void HorrorOverlay::drawBlood (Graphics& g) const
     }
 }
 
-void HorrorOverlay::drawNoise (Graphics& g) const
+void HorrorOverlay::drawNoise (Graphics& g, float amount) const
 {
     Random r ((int64) (now * 30.0));
     const auto b = getLocalBounds().toFloat();
     for (int i = 0; i < 260; ++i)
     {
-        g.setColour (r.nextBool() ? Colour (0x30ffffff) : Colour (0x40000000));
+        g.setColour (r.nextBool() ? Colour (0x30ffffff).withMultipliedAlpha (amount) : Colour (0x40000000).withMultipliedAlpha (amount));
         g.fillRect (b.getX() + r.nextFloat() * b.getWidth(), b.getY() + r.nextFloat() * b.getHeight(), 2.0f, 1.0f + r.nextFloat() * 2.0f);
     }
 
     // Líneas de VHS
-    g.setColour (Colour (0x16000000));
+    g.setColour (Colour (0x16000000).withMultipliedAlpha (amount));
     for (float y = 0.0f; y < b.getHeight(); y += 3.0f)
         g.fillRect (0.0f, y, b.getWidth(), 1.0f);
 
     // Banda que baja (tracking)
     const float bandY = std::fmod ((float) now * 90.0f, b.getHeight() + 80.0f) - 40.0f;
-    g.setColour (Colour (0x10ffffff));
+    g.setColour (Colour (0x10ffffff).withMultipliedAlpha (amount));
     g.fillRect (0.0f, bandY, b.getWidth(), 22.0f);
 }
 
 void HorrorOverlay::paint (Graphics& g)
 {
     if (level <= 0.0f) return;
-    const bool layered = level < 0.999f;
-    if (layered) g.beginTransparencyLayer (level);
+    const float c = ease (level);   // intensidad de la maldicion
 
     const auto full = getLocalBounds().toFloat();
     const bool cemetery = isCemetery();
@@ -542,7 +545,7 @@ void HorrorOverlay::paint (Graphics& g)
         outside.addRectangle (full);
         outside.addRoundedRectangle (screenArea, 20.0f);
         outside.setUsingNonZeroWinding (false);
-        g.setColour (Colour (0xe8080506));
+        g.setColour (Colour (0xff080506).withAlpha (0.91f * c));
         g.fillPath (outside);
 
         Graphics::ScopedSaveState ss (g);
@@ -551,14 +554,14 @@ void HorrorOverlay::paint (Graphics& g)
         for (int i = 0; i < 90; ++i)
         {
             const float s = 6.0f + rr.nextFloat() * 40.0f;
-            g.setColour (Colour (0xff3a0808).withAlpha (0.15f + rr.nextFloat() * 0.25f));
+            g.setColour (Colour (0xff3a0808).withAlpha ((0.15f + rr.nextFloat() * 0.25f) * c));
             g.fillEllipse (rr.nextFloat() * full.getWidth(), rr.nextFloat() * full.getHeight(), s, s * 0.6f);
         }
         // Remaches en lugar de pedrería
         for (float x = 70.0f; x < full.getWidth() - 60.0f; x += 34.0f)
             for (float y : { 22.0f, 666.0f })
             {
-                g.setGradientFill (ColourGradient (Colour (0xff6a6a6a), x - 3.0f, y - 3.0f, Colour (0xff101010), x + 3.0f, y + 3.0f, false));
+                g.setGradientFill (ColourGradient (Colour (0xff6a6a6a).withAlpha (c), x - 3.0f, y - 3.0f, Colour (0xff101010).withAlpha (c), x + 3.0f, y + 3.0f, false));
                 g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
             }
     }
@@ -572,9 +575,9 @@ void HorrorOverlay::paint (Graphics& g)
         g.drawImage (customCemetery, screenArea, RectanglePlacement::centred | RectanglePlacement::fillDestination);
     }
 
-    g.setColour (Colour (0xff000000).withAlpha (cemetery ? 0.25f : 0.45f));
+    g.setColour (Colour (0xff000000).withAlpha ((cemetery ? 0.25f : 0.45f) * c));
     g.fillRoundedRectangle (screenArea, 20.0f);
-    g.setColour (Colour (0xff7a0010).withAlpha (cemetery ? 0.10f : 0.20f));
+    g.setColour (Colour (0xff7a0010).withAlpha ((cemetery ? 0.10f : 0.20f) * c));
     g.fillRoundedRectangle (screenArea, 20.0f);
 
     drawBlood (g);
@@ -587,7 +590,7 @@ void HorrorOverlay::paint (Graphics& g)
         {
             const float x = std::fmod ((float) now * (12.0f + (float) i * 3.0f) + (float) i * 170.0f, screenArea.getWidth() + 400.0f) - 200.0f;
             const float y = screenArea.getBottom() - 60.0f - (float) (i % 3) * 40.0f;
-            g.setColour (Colours::white.withAlpha (cemetery ? 0.10f : 0.05f));
+            g.setColour (Colours::white.withAlpha ((cemetery ? 0.10f : 0.05f) * c));
             g.fillEllipse (screenArea.getX() + x, y, 320.0f, 70.0f);
         }
     }
@@ -596,9 +599,12 @@ void HorrorOverlay::paint (Graphics& g)
     const auto fb = faceBounds();
     if (! fb.isEmpty())
     {
-        if (leave > 0.0f) g.beginTransparencyLayer (1.0f - leave);
+        const float alpha = faceAlpha() * (1.0f - leave);
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (fb.expanded (fb.getWidth() * 0.9f).getSmallestIntegerContainer());
+        if (alpha < 0.999f) g.beginTransparencyLayer (alpha);
         drawDemonFace (g, fb, flinch);
-        if (leave > 0.0f) g.endTransparencyLayer();
+        if (alpha < 0.999f) g.endTransparencyLayer();
     }
 
     // 4. Golpe: destello rojo y grietas en el cristal
@@ -610,12 +616,12 @@ void HorrorOverlay::paint (Graphics& g)
     for (size_t i = 0; i < cracks.size(); ++i)
     {
         Random cr ((int64) i * 97 + 5);
-        const auto c = cracks[i];
+        const auto origin = cracks[i];
         g.setColour (Colours::white.withAlpha (0.55f));
         for (int k = 0; k < 8; ++k)
         {
             float a = cr.nextFloat() * MathConstants<float>::twoPi;
-            auto p = c;
+            auto p = origin;
             Path crack;
             crack.startNewSubPath (p);
             const int segs = 3 + cr.nextInt (3);
@@ -627,7 +633,7 @@ void HorrorOverlay::paint (Graphics& g)
             }
             g.strokePath (crack, PathStrokeType (1.2f));
         }
-        g.drawEllipse (Rectangle<float> (14.0f, 14.0f).withCentre (c), 1.0f);
+        g.drawEllipse (Rectangle<float> (14.0f, 14.0f).withCentre (origin), 1.0f);
     }
 
     // 5. Frase
@@ -647,15 +653,15 @@ void HorrorOverlay::paint (Graphics& g)
     {
         g.setFont (creepyFont (30.0f));
         g.setColour (Colour (0xccd0d0d0));
-        g.drawText (String::fromUTF8 ("Apaga la distorsi\xc3\xb3n para volver..."),
+        g.drawText (String::fromUTF8 ("Apaga la distorsion para volver..."),
                     Rectangle<float> (screenArea.getX(), screenArea.getY() + 10.0f, screenArea.getWidth(), 50.0f), Justification::centred);
     }
 
     // 6. Ruido, viñeta, glitch y parpadeos
-    drawNoise (g);
+    drawNoise (g, c);
 
     g.setGradientFill (ColourGradient (Colours::transparentBlack, full.getCentreX(), full.getCentreY(),
-                                       Colour (0xdd000000), 0.0f, 0.0f, true));
+                                       Colour (0xff000000).withAlpha (0.87f * c), 0.0f, 0.0f, true));
     g.fillRect (full);
 
     if (now < glitchUntil)
@@ -678,5 +684,4 @@ void HorrorOverlay::paint (Graphics& g)
         g.fillRect (full);
     }
 
-    if (layered) g.endTransparencyLayer();
 }

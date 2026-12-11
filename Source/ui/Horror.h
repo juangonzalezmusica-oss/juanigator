@@ -6,6 +6,7 @@
 
     Capa que va por encima de todo el editor:
       - oscurece y tiñe de rojo el plugin, sangre que gotea, ruido VHS, parpadeos y viñeta;
+      - todo llega poco a poco, como una maldicion (unos 12 s);
       - una cara de cocodrila demoníaca te mira (los ojos siguen al ratón) y se acerca poco a poco;
       - si le das un clic en la cabeza, recibe el golpe y retrocede;
       - si la distorsión sigue encendida más de 30 s, se marcha y queda todo en un cementerio.
@@ -28,7 +29,8 @@ public:
     void update (double now, juce::Point<float> mouse);
 
     float getLevel() const noexcept     { return level; }
-    bool isFullyOn() const noexcept     { return level > 0.5f; }
+    /** true cuando la transformacion ha terminado y ya se ve la cara del demonio. */
+    bool isFullyOn() const noexcept     { return level >= faceThreshold; }
     bool isCemetery() const noexcept    { return active && elapsed >= leaveAfter; }
     bool justTurnedOff() noexcept       { return std::exchange (turnedOffFlag, false); }
 
@@ -37,13 +39,16 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
 
     static constexpr double leaveAfter = 30.0;   // segundos hasta el cementerio
+    static constexpr double curseSeconds = 12.0; // lo que tarda la maldicion en completarse
+    static constexpr float faceThreshold = 0.8f; // a partir de aqui aparece la cara
     static juce::File skinsFolder();
 
 private:
     juce::Rectangle<float> faceBounds() const;
     void drawDemonFace (juce::Graphics&, juce::Rectangle<float> head, float squint) const;
     void drawBlood (juce::Graphics&) const;
-    void drawNoise (juce::Graphics&) const;
+    void drawNoise (juce::Graphics&, float amount) const;
+    float faceAlpha() const noexcept { return juce::jlimit (0.0f, 1.0f, (level - faceThreshold) / (1.0f - faceThreshold)); }
     void loadSkins();
     void say (const juce::String&);
 
