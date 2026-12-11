@@ -167,6 +167,17 @@ String PixelWorld::sceneGreeting (int i)
 
 void PixelWorld::update (double t)
 {
+    // Escenario forzado (modo terror): se dibuja tal cual, sin rotación
+    if (overrideScene >= 0)
+    {
+        Canvas a { w, h, bufA.data() };
+        drawScene (a, overrideScene, t);
+        Image::BitmapData bd (image, Image::BitmapData::writeOnly);
+        for (int y = 0; y < h; ++y)
+            std::memcpy (bd.getLinePointer (y), bufA.data() + (size_t) (y * w), sizeof (uint32_t) * (size_t) w);
+        return;
+    }
+
     // Cambio de escenario
     if (t - sceneStart >= sceneSeconds)
     {
@@ -477,6 +488,90 @@ void PixelWorld::drawScene (Canvas& c, int s, double t) const
                 c.fill (x + 18, gy - 10, 5, 2, 0xfffff2b3);
                 c.set (x + 20, gy - 8, 0xfffff2b3);
             });
+            break;
+        }
+
+
+        //----------------------------------------------------------------------
+        case sceneHaunted: // BOSQUE MALDITO (modo terror)
+        {
+            c.skyBands (0xff050208, 0xff2a0610, 60, 6);
+            // Luna de sangre
+            c.disc (220, 22, 13, 0xff8a0a10);
+            c.disc (220, 22, 11, 0xffb3141c);
+            c.set (215, 18, 0xffd03030); c.set (224, 25, 0xff700008);
+            // Murciélagos
+            for (int i = 0; i < 6; ++i)
+            {
+                const int bx = (int) (std::fmod (t * (10.0 + i * 3.0) + i * 53.0, (double) w + 20.0)) - 10;
+                const int by = 12 + (int) (hash (i, 4) % 30u) + (int) (std::sin (t * 4.0 + i) * 3.0);
+                const bool up = std::fmod (t * 8.0 + i, 2.0) < 1.0;
+                c.set (bx, by, 0xff000000);
+                c.set (bx - 1, by + (up ? -1 : 1), 0xff000000); c.set (bx + 1, by + (up ? -1 : 1), 0xff000000);
+                c.set (bx - 2, by + (up ? -2 : 1), 0xff000000); c.set (bx + 2, by + (up ? -2 : 1), 0xff000000);
+            }
+            // Árboles muertos (lejos y cerca)
+            auto deadTree = [&c, gy] (int x, int hgt, uint32_t col)
+            {
+                c.fill (x, gy - hgt, 3, hgt, col);
+                c.line (x + 1, gy - hgt + 6, x - 7, gy - hgt - 2, col);
+                c.line (x + 1, gy - hgt + 10, x + 9, gy - hgt + 1, col);
+                c.line (x - 4, gy - hgt + 2, x - 6, gy - hgt - 6, col);
+                c.line (x + 6, gy - hgt + 4, x + 10, gy - hgt - 3, col);
+            };
+            repeat (far * 1.5, 40, w, [&] (int x, int k) { deadTree (x + 10, 34 + (int) (hash (k, 5) % 14u), 0xff1a0a12); });
+            // Ojos que parpadean entre los árboles
+            repeat (far * 1.5, 70, w, [&] (int x, int k)
+            {
+                if (((int) (t * 1.3) + k) % 4 == 0) return;
+                const int ey = gy - 12 - (int) (hash (k, 6) % 22u);
+                c.set (x + 30, ey, 0xffff2020); c.set (x + 33, ey, 0xffff2020);
+            });
+            repeat (near, 90, w, [&] (int x, int k) { deadTree (x + 40, 50 + (int) (hash (k, 7) % 12u), 0xff070305); });
+            // Suelo
+            for (int y = gy; y < h; ++y)
+                c.fill (0, y, w, 1, y == gy ? 0xff2a1018 : 0xff12070a);
+            repeat (near, 30, w, [&] (int x, int k) { if (k % 2) c.fill (x + 5, gy - 2, 1, 2, 0xff3a1a20); });
+            break;
+        }
+
+        //----------------------------------------------------------------------
+        case sceneCemetery: // CEMENTERIO
+        {
+            c.skyBands (0xff0a0c18, 0xff3a3550, 60, 6);
+            for (int i = 0; i < 30; ++i)
+                c.set ((int) (hash (i, 11) % (uint32_t) w), (int) (hash (i, 12) % 40u), 0xffb0b0c0);
+            c.disc (60, 20, 10, 0xffe8e8d0);
+            c.disc (64, 18, 9, 0xff16182a);
+            // Verja
+            repeat (far * 1.2, 6, w, [&] (int x, int) { c.fill (x, gy - 20, 1, 20, 0xff202030); c.set (x, gy - 21, 0xff303045); });
+            c.fill (0, gy - 18, w, 1, 0xff202030);
+            // Lápidas
+            repeat (near * 0.6, 46, w, [&] (int x, int k)
+            {
+                const int hgt = 12 + (int) (hash (k, 13) % 6u);
+                const int lx = x + 12;
+                c.fill (lx, gy - hgt, 12, hgt, 0xff6a6a78);
+                c.disc (lx + 6, gy - hgt, 6, 0xff6a6a78);
+                c.fill (lx + 1, gy - hgt, 1, hgt, 0xff8a8a98);
+                // "RIP"
+                c.fill (lx + 3, gy - hgt + 1, 1, 4, 0xff30303a);
+                c.fill (lx + 5, gy - hgt + 1, 1, 4, 0xff30303a);
+                c.fill (lx + 7, gy - hgt + 1, 1, 4, 0xff30303a);
+                c.set (lx + 8, gy - hgt + 1, 0xff30303a);
+                if (k % 3 == 0) // cruz
+                {
+                    c.fill (x + 36, gy - 18, 2, 18, 0xff4a4a58);
+                    c.fill (x + 33, gy - 14, 8, 2, 0xff4a4a58);
+                }
+            });
+            // Cuervo
+            const int cx = (int) std::fmod (t * 6.0, (double) w + 40.0) - 20;
+            c.fill (cx, 30, 4, 2, 0xff000000); c.set (cx + 4, 30, 0xff000000); c.set (cx + 5, 31, 0xffd0a020);
+            // Suelo
+            for (int y = gy; y < h; ++y)
+                c.fill (0, y, w, 1, y == gy ? 0xff2a3a24 : 0xff141a12);
+            repeat (near * 0.6, 14, w, [&] (int x, int k) { if (k % 3) c.set (x + 3, gy - 1, 0xff3a4a30); });
             break;
         }
 

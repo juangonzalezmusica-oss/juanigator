@@ -14,9 +14,9 @@ namespace
     constexpr int worldScale = 4;
 
     // Zonas de la pantalla donde el mundo se mueve (el resto queda tapado por los paneles)
-    const Rectangle<int> headerBand { 48, 42, 1144, 134 };
-    const Rectangle<int> groundBand { 48, 580, 1144, 70 };
-    const Rectangle<int> panelsArea { 66, 176, 1108, 404 };
+    const Rectangle<int> headerBand { 48, 42, 1144, 142 };
+    const Rectangle<int> groundBand { 48, 552, 1144, 98 };
+    const Rectangle<int> panelsArea { 82, 182, 1076, 372 };
     const Rectangle<int> lcdBox     { 318, 50, 592, 116 };
 }
 
@@ -212,10 +212,13 @@ Knob::Knob (AudioProcessorValueTreeState& state, const String& paramID, const St
 void Knob::resized()
 {
     auto r = getLocalBounds();
-    label.setBounds (r.removeFromTop (17));
-    // Diámetro limitado para que no queden gigantes; la caja de valor necesita 86 px.
-    const int d = jmin (r.getWidth(), r.getHeight() - 20, 68);
-    slider.setBounds (r.withSizeKeepingCentre (jmax (90, d), d + 22).withY (r.getY()));
+    const bool compact = getHeight() < 80;
+    label.setBounds (r.removeFromTop (compact ? 15 : 17));
+    const int box = compact ? 18 : 20;
+    slider.setTextBoxStyle (Slider::TextBoxBelow, false, jmin (86, getWidth() - 4), box);
+    // Diámetro limitado para que no queden gigantes
+    const int d = jmin (r.getWidth(), r.getHeight() - box, 66);
+    slider.setBounds (r.withSizeKeepingCentre (jmax (jmin (90, getWidth()), d), d + box + 2).withY (r.getY()));
 }
 
 //==============================================================================
@@ -308,9 +311,6 @@ void ModulePanel::drawBackground (Graphics& g) const
     g.setFont (Theme::cute (15.0f));
     g.drawFittedText (title, badge.reduced (10.0f, 0.0f).toNearestInt(), Justification::centred, 1, 0.8f);
 
-    g.setColour (Theme::softInk);
-    g.setFont (Theme::cute (12.5f));
-    g.drawText (subtitle, Rectangle<float> (20.0f, 42.0f, r.getWidth() - 40.0f, 16.0f), Justification::centredLeft);
 
     // Franjas suaves detrás de cada fila (en Lo-Fi agrupan cada efecto con sus knobs)
     for (size_t i = 0; i < rowRects.size(); ++i)
@@ -340,7 +340,7 @@ void ModulePanel::resized()
 {
     auto r = getLocalBounds().reduced (12, 10);
     power.setBounds (Rectangle<int> (getWidth() - 74, 13, 60, 28));
-    r.removeFromTop (52);
+    r.removeFromTop (38);
 
     if (screenHeight > 0)
     {
@@ -526,11 +526,11 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     registerControl (PID::grFreeze,  grPanel.addToggle (PID::grFreeze, "FREEZE", 0, 2), true);
     registerControl (PID::grOn,      grPanel.getPower(), true);
 
-    // Distribución de filas (alto disponible por panel: 332 px)
-    rrPanel.setLayout ({ 125, 125 }, 76);
-    dlPanel.setLayout ({ 46, 102, 102 }, 76);
-    lfPanel.setLayout ({ 83, 83, 83, 83 }, 0, true);
-    grPanel.setLayout ({ 90, 90, 90 }, 56);
+    // Distribución de filas (alto disponible por panel: 314 px)
+    rrPanel.setLayout ({ 120, 120 }, 68);
+    dlPanel.setLayout ({ 44, 98, 98 }, 68);
+    lfPanel.setLayout ({ 78, 78, 78, 78 }, 0, true);
+    grPanel.setLayout ({ 86, 86, 86 }, 50);
     setupScreens();
 
     // Globales
@@ -583,14 +583,21 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     mascot.setRunsAtHome (true);
     mascot.setVisible (false);
 
+    // Modo terror (distorsión): capa por encima de todo salvo la intro
+    horror.setScreenArea (screenRect.toFloat());
+    addAndMakeVisible (horror);
+
     // Animación de apertura del móvil de tapa
     world.update (0.0);
     intro = std::make_unique<FlipIntro> (screenRect.toFloat(), Point<int> (editorW, editorH), &world.getImage(),
                                          [this] (int w, int h) { setSize (w, h); }, [this]
     {
         mascot.resetToHome();
-        mascot.setVisible (true);
-        mascot.say (u8 ("\xc2\xa1" "Hola! \xc2\xbf" "Hacemos un temazo?"), 4.0);
+        if (proc.apvts.getRawParameterValue (PID::distOn)->load() < 0.5f)
+        {
+            mascot.setVisible (true);
+            mascot.say (u8 ("\xc2\xa1" "Hola! \xc2\xbf" "Hacemos un temazo?"), 4.0);
+        }
     });
     addAndMakeVisible (*intro);
 
@@ -970,7 +977,7 @@ void JuanigatorEditor::resized()
     outKnob.setBounds (1056, 56, 110, 106);
 
     auto body = panelsArea;
-    const int gap = 14;
+    const int gap = 18;
     const int w = (body.getWidth() - gap * 3) / 4;
     for (auto* panel : { &rrPanel, &dlPanel, &lfPanel, &grPanel })
     {
@@ -997,6 +1004,7 @@ void JuanigatorEditor::resized()
     }
     mascot.setTwinkles (std::move (tw));
 
+    horror.setBounds (getLocalBounds());
     if (intro) intro->setBounds (getLocalBounds());
 }
 
@@ -1006,6 +1014,27 @@ void JuanigatorEditor::timerCallback()
     const double now = Time::getMillisecondCounterHiRes() * 0.001;
     for (auto* panel : { &rrPanel, &dlPanel, &grPanel })
         panel->getScreen().advance (now);
+
+    // Modo terror: se enciende con la distorsión (cuando la intro ya ha terminado)
+    const bool introRunning = intro != nullptr && intro->isVisible();
+    const bool distortion = proc.apvts.getRawParameterValue (PID::distOn)->load() > 0.5f;
+    horror.setActive (distortion && ! introRunning);
+    horror.update (now, getMouseXYRelative().toFloat());
+    if (horror.getLevel() > 0.0f)
+    {
+        mascot.setVisible (false);
+        world.setOverride (! horror.isFullyOn() && ! distortion ? -1
+                           : (horror.isCemetery() ? PixelWorld::sceneCemetery : PixelWorld::sceneHaunted));
+    }
+    else
+        world.setOverride (-1);
+
+    if (horror.justTurnedOff())
+    {
+        mascot.resetToHome();
+        mascot.setVisible (true);
+        mascot.say (u8 ("Uff... quÃ© pesadilla. Â¡Vuelvo a ser cute!"), 4.0);
+    }
 
     // Mundo de 8 bits: solo se repintan las franjas visibles (o todo durante la transición).
     world.update (Time::getMillisecondCounterHiRes() * 0.001 - worldStart);
@@ -1017,7 +1046,7 @@ void JuanigatorEditor::timerCallback()
         repaint (groundBand);
     }
 
-    if (world.sceneJustChanged() && mascot.isVisible() && ! mascot.isTalking())
+    if (world.sceneJustChanged() && mascot.isVisible() && horror.getLevel() <= 0.0f && ! mascot.isTalking())
         mascot.say (PixelWorld::sceneGreeting (world.getScene()), 3.5);
 
     // ¿Se ha tocado algún parámetro? Si cambian muchos a la vez (carga de preset) se ignora.

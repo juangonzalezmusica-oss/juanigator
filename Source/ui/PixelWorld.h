@@ -13,6 +13,10 @@ public:
     static constexpr int numScenes = 6;
     static constexpr double sceneSeconds = 25.0;
     static constexpr double transitionSeconds = 1.2;
+    static constexpr int sceneHaunted = 100, sceneCemetery = 101;   // solo modo terror
+
+    /** Fuerza un escenario (modo terror); -1 vuelve a la rotación normal. */
+    void setOverride (int sceneIndex) noexcept { overrideScene = sceneIndex; }
 
     PixelWorld (int width, int height);
 
@@ -41,4 +45,5 @@ private:
     int scene = 0, previousScene = 0;
     double transition = 1.0, sceneStart = 0.0;
     bool changedFlag = false;
+    int overrideScene = -1;
 };

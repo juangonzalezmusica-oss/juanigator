@@ -6,6 +6,7 @@
 #include "ui/Mascot.h"
 #include "ui/PixelWorld.h"
 #include "ui/FlipIntro.h"
+#include "ui/Horror.h"
 
 namespace UI
 {
@@ -156,6 +157,7 @@ private:
     PixelWorld world { 286, 152 };
     double worldStart = juce::Time::getMillisecondCounterHiRes() * 0.001;
     std::unique_ptr<FlipIntro> intro;
+    HorrorOverlay horror;
 
     juce::Image background;
     float backgroundScale = 0.0f;
