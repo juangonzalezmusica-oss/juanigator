@@ -48,7 +48,9 @@ target_sources(Juanigator PRIVATE
     Source/Params.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/ui/Mascot.cpp)
+    Source/ui/Mascot.cpp
+    Source/ui/PixelWorld.cpp
+    Source/ui/FlipIntro.cpp)
 
 set(JGTR_DEFS
     JUCE_WEB_BROWSER=0

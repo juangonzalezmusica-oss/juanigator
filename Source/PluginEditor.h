@@ -4,6 +4,8 @@
 #include "PluginProcessor.h"
 #include "ui/Theme.h"
 #include "ui/Mascot.h"
+#include "ui/PixelWorld.h"
+#include "ui/FlipIntro.h"
 
 namespace UI
 {
@@ -103,6 +105,9 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    /** Solo para la herramienta de capturas: adelanta el mundo de 8 bits. */
+    void debugOffsetWorld (double seconds) { worldStart -= seconds; }
+
 private:
     void timerCallback() override;
     void parameterChanged (const juce::String& paramID, float newValue) override;
@@ -121,10 +126,12 @@ private:
     juce::Label statusLabel, latencyLabel;
     UI::DragZone dragZone;
     Mascot mascot;
+    PixelWorld world { 286, 152 };
+    double worldStart = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    std::unique_ptr<FlipIntro> intro;
 
     juce::Image background;
     float backgroundScale = 0.0f;
-    juce::Rectangle<int> lcdArea, shellArea;
 
     // Parámetro tocado -> control al que va la cocodrila.
     struct Target { juce::Component* comp; bool isButton; };

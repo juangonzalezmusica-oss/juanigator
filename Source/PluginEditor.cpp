@@ -5,8 +5,19 @@ using Theme::u8;
 
 namespace
 {
-    constexpr int editorW = 1180, editorH = 640;
-    const Rectangle<int> panelsArea { 26, 146, 1128, 448 };
+    constexpr int editorW = 1240, editorH = 740;
+
+    // Móvil de tapa abierto: cuerpo, marco y pantalla (donde vive el plugin)
+    const Rectangle<float> bodyRect   { 16.0f, 12.0f, 1208.0f, 664.0f };
+    const Rectangle<float> bezelRect  { 38.0f, 32.0f, 1164.0f, 624.0f };
+    const Rectangle<int>   screenRect { 48, 42, 1144, 608 };      // = mundo 286x152 x4
+    constexpr int worldScale = 4;
+
+    // Zonas de la pantalla donde el mundo se mueve (el resto queda tapado por los paneles)
+    const Rectangle<int> headerBand { 48, 42, 1144, 134 };
+    const Rectangle<int> groundBand { 48, 580, 1144, 70 };
+    const Rectangle<int> panelsArea { 66, 176, 1108, 404 };
+    const Rectangle<int> lcdBox     { 318, 50, 592, 116 };
 }
 
 namespace UI
@@ -285,10 +296,10 @@ void ModulePanel::resized()
 {
     auto r = getLocalBounds().reduced (12, 10);
     power.setBounds (Rectangle<int> (getWidth() - 74, 13, 60, 28));
-    r.removeFromTop (54);
+    r.removeFromTop (50);
 
     const int cols = 3;
-    const int rowH = 92;
+    const int rowH = 82;
     const int colW = r.getWidth() / cols;
 
     for (auto& c : cells)
@@ -456,7 +467,18 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     latencyLabel.setColour (Label::textColourId, Colours::white);
     latencyLabel.setJustificationType (Justification::centredRight);
 
-    addAndMakeVisible (mascot);   // siempre la última: va por encima de todo
+    addAndMakeVisible (mascot);   // por encima de todo (salvo la intro)
+    mascot.setRunsAtHome (true);
+    mascot.setVisible (false);
+
+    // Animación de apertura del móvil de tapa
+    world.update (0.0);
+    intro = std::make_unique<FlipIntro> (screenRect.toFloat(), &world.getImage(), [this]
+    {
+        mascot.setVisible (true);
+        mascot.say (u8 ("\xc2\xa1" "Hola! \xc2\xbf" "Hacemos un temazo?"), 4.0);
+    });
+    addAndMakeVisible (*intro);
 
     for (int i = 0; i < paramIDs.size(); ++i)
         proc.apvts.addParameterListener (paramIDs[i], this);
@@ -490,102 +512,165 @@ void JuanigatorEditor::parameterChanged (const String& paramID, float)
 //==============================================================================
 void JuanigatorEditor::renderBackground (float scale)
 {
+    // Todo lo estático que va POR ENCIMA del mundo pixelado (la pantalla queda transparente).
     backgroundScale = scale;
     background = Image (Image::ARGB, roundToInt (editorW * scale), roundToInt (editorH * scale), true);
     Graphics g (background);
     g.addTransform (AffineTransform::scale (scale));
 
     const auto full = Rectangle<float> (0, 0, (float) editorW, (float) editorH);
+    const auto screen = screenRect.toFloat();
 
-    // Papel pintado rosa con lunares y corazoncitos
-    g.setColour (Theme::wallpaper);
-    g.fillRect (full);
-    for (int y = 0; y < editorH; y += 22)
-        for (int x = (y / 22) % 2 * 11; x < editorW; x += 22)
+    Path screenHole;
+    screenHole.addRoundedRectangle (screen, 20.0f);
+
+    // Papel pintado (todo menos la pantalla)
+    {
+        Graphics::ScopedSaveState ss (g);
+        Path outside;
+        outside.addRectangle (full);
+        outside.addPath (screenHole);
+        outside.setUsingNonZeroWinding (false);
+        g.reduceClipRegion (outside);
+
+        g.setColour (Theme::wallpaper);
+        g.fillRect (full);
+        for (int y = 0; y < editorH; y += 22)
+            for (int x = (y / 22) % 2 * 11; x < editorW; x += 22)
+            {
+                g.setColour (Theme::wallpaperDots);
+                if ((x / 22 + y / 22) % 5 == 0)
+                    g.fillPath (Theme::heart ({ (float) x - 4.0f, (float) y - 4.0f, 8.0f, 7.0f }));
+                else
+                    g.fillEllipse ((float) x - 2.0f, (float) y - 2.0f, 4.0f, 4.0f);
+            }
+
+        // Mitad del teclado asomando por debajo de la bisagra
+        auto keypad = Rectangle<float> (40.0f, 690.0f, 1160.0f, 90.0f);
+        g.setColour (Colour (0x50a0306a));
+        g.fillRoundedRectangle (keypad.translated (0.0f, 4.0f), 40.0f);
+        g.setGradientFill (ColourGradient (Theme::shellBottom, 0.0f, keypad.getY(), Theme::shellTop, 0.0f, keypad.getBottom(), false));
+        g.fillRoundedRectangle (keypad, 40.0f);
+        for (int i = 0; i < 9; ++i)
         {
-            g.setColour (Theme::wallpaperDots);
-            if ((x / 22 + y / 22) % 5 == 0)
-                g.fillPath (Theme::heart ({ (float) x - 4.0f, (float) y - 4.0f, 8.0f, 7.0f }));
-            else
-                g.fillEllipse ((float) x - 2.0f, (float) y - 2.0f, 4.0f, 4.0f);
+            auto key = Rectangle<float> (92.0f, 26.0f).withCentre ({ 240.0f + (float) i * 95.0f, 724.0f });
+            Theme::glossyRoundedRect (g, key, 13.0f, i == 4 ? Theme::rrAccent : Colour (0xfffff0f7), 0.8f);
         }
 
-    // Carcasa del móvil
-    auto shell = shellArea.toFloat();
-    g.setColour (Colour (0x50a0306a));
-    g.fillRoundedRectangle (shell.translated (0.0f, 5.0f), 40.0f);
-    g.setGradientFill (ColourGradient (Theme::shellTop, 0.0f, shell.getY(), Theme::shellBottom, 0.0f, shell.getBottom(), false));
-    g.fillRoundedRectangle (shell, 40.0f);
+        // Cuerpo del móvil
+        g.setColour (Colour (0x50a0306a));
+        g.fillRoundedRectangle (bodyRect.translated (0.0f, 6.0f), 48.0f);
+        g.setGradientFill (ColourGradient (Theme::shellTop, 0.0f, bodyRect.getY(), Theme::shellBottom, 0.0f, bodyRect.getBottom(), false));
+        g.fillRoundedRectangle (bodyRect, 48.0f);
 
-    // Purpurina
-    Random glitter (2000);
-    for (int i = 0; i < 900; ++i)
-    {
-        const float x = shell.getX() + glitter.nextFloat() * shell.getWidth();
-        const float y = shell.getY() + glitter.nextFloat() * shell.getHeight();
-        g.setColour (Colours::white.withAlpha (0.12f + glitter.nextFloat() * 0.35f));
-        g.fillEllipse (x, y, 1.6f, 1.6f);
+        // Purpurina (con algún destello de colores)
+        Random glitter (2000);
+        for (int i = 0; i < 2200; ++i)
+        {
+            const float x = bodyRect.getX() + glitter.nextFloat() * bodyRect.getWidth();
+            const float y = bodyRect.getY() + glitter.nextFloat() * bodyRect.getHeight();
+            const float k = glitter.nextFloat();
+            auto col = k > 0.93f ? Colour (0xffb3f0ff) : (k > 0.86f ? Colour (0xfffff2a8) : Colours::white);
+            g.setColour (col.withAlpha (0.15f + glitter.nextFloat() * 0.5f));
+            const float sz = 1.2f + glitter.nextFloat() * 1.4f;
+            g.fillEllipse (x, y, sz, sz);
+        }
+
+        // Brillo de plástico
+        auto gloss = bodyRect.reduced (20.0f, 4.0f).removeFromTop (26.0f);
+        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.55f), 0.0f, gloss.getY(),
+                                           Colours::white.withAlpha (0.0f), 0.0f, gloss.getBottom(), false));
+        g.fillRoundedRectangle (gloss, 13.0f);
+        g.setColour (Theme::shellEdge);
+        g.drawRoundedRectangle (bodyRect.reduced (1.0f), 48.0f, 2.5f);
+
+        // Marco de la pantalla
+        g.setColour (Theme::lcdBezel);
+        g.fillRoundedRectangle (bezelRect, 30.0f);
+        g.setColour (Colours::white.withAlpha (0.3f));
+        g.drawRoundedRectangle (bezelRect.reduced (1.5f), 29.0f, 1.5f);
+
+        // Pedrería alrededor del marco
+        auto stone = [&g] (float x, float y, float r)
+        {
+            g.setColour (Theme::shellEdge.withAlpha (0.5f));
+            g.fillEllipse (x - r - 0.8f, y - r + 0.8f, r * 2.0f + 1.6f, r * 2.0f + 1.6f);
+            g.setGradientFill (ColourGradient (Colours::white, x - r, y - r, Colour (0xffffd6ea), x + r, y + r, true));
+            g.fillEllipse (x - r, y - r, r * 2.0f, r * 2.0f);
+            g.setColour (Colours::white);
+            g.fillEllipse (x - r * 0.5f, y - r * 0.6f, r * 0.55f, r * 0.55f);
+        };
+        for (float x = bodyRect.getX() + 70.0f; x < bodyRect.getRight() - 64.0f; x += 34.0f)
+        {
+            stone (x, 22.0f, 3.6f);
+            stone (x, 666.0f, 3.6f);
+        }
+        for (float y = 90.0f; y < 620.0f; y += 34.0f)
+        {
+            stone (27.0f, y, 3.2f);
+            stone ((float) editorW - 27.0f, y, 3.2f);
+        }
+
+        // Bisagra cromada
+        auto hinge = Rectangle<float> (120.0f, 668.0f, 1000.0f, 30.0f);
+        g.setGradientFill (ColourGradient (Colour (0xffffeef7), 0.0f, hinge.getY(), Colour (0xffd94690), 0.0f, hinge.getBottom(), false));
+        g.fillRoundedRectangle (hinge, 15.0f);
+        g.setColour (Colours::white.withAlpha (0.8f));
+        g.fillRoundedRectangle (hinge.reduced (20.0f, 7.0f).removeFromTop (4.0f), 2.0f);
+        g.setColour (Theme::shellEdge);
+        g.drawRoundedRectangle (hinge, 15.0f, 1.5f);
     }
 
-    // Brillo de plástico
-    auto gloss = shell.reduced (16.0f, 6.0f).removeFromTop (70.0f);
-    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.45f), 0.0f, gloss.getY(),
-                                       Colours::white.withAlpha (0.0f), 0.0f, gloss.getBottom(), false));
-    g.fillRoundedRectangle (gloss, 30.0f);
-    g.setColour (Theme::shellEdge);
-    g.drawRoundedRectangle (shell.reduced (1.0f), 40.0f, 2.5f);
-
-    // Pedrería alrededor de la carcasa
-    for (float x = shell.getX() + 54.0f; x < shell.getRight() - 50.0f; x += 30.0f)
-        for (float y : { shell.getY() + 9.0f, shell.getBottom() - 9.0f })
-        {
-            g.setColour (Colours::white.withAlpha (0.9f));
-            g.fillEllipse (x - 3.0f, y - 3.0f, 6.0f, 6.0f);
-            g.setColour (Theme::shellEdge.withAlpha (0.6f));
-            g.drawEllipse (x - 3.0f, y - 3.0f, 6.0f, 6.0f, 0.8f);
-        }
+    // Reflejo del cristal de la pantalla
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (screenHole);
+        Path glare;
+        glare.startNewSubPath (screen.getX(), screen.getY());
+        glare.lineTo (screen.getX() + 420.0f, screen.getY());
+        glare.lineTo (screen.getX() + 140.0f, screen.getBottom());
+        glare.lineTo (screen.getX(), screen.getBottom());
+        glare.closeSubPath();
+        g.setColour (Colours::white.withAlpha (0.07f));
+        g.fillPath (glare);
+    }
 
     // Logo
-    Theme::stickerText (g, "Juanigator", { 34.0f, 30.0f, 230.0f, 52.0f }, Theme::cute (40.0f),
-                        Colours::white, Theme::shellEdge.darker (0.2f), 6.0f);
-    g.setColour (Colours::white);
-    g.setFont (Theme::cute (13.0f));
-    g.drawText (u8 ("mini fx phone  \xc2\xb7  v" JucePlugin_VersionString), Rectangle<float> (38.0f, 80.0f, 220.0f, 18.0f),
-                Justification::centredLeft);
-    g.fillPath (Theme::heart ({ 236.0f, 36.0f, 16.0f, 14.0f }));
-    g.fillPath (Theme::sparkle ({ 262.0f, 30.0f }, 6.0f));
+    Theme::stickerText (g, "Juanigator", { 62.0f, 52.0f, 240.0f, 56.0f }, Theme::cute (42.0f),
+                        Colours::white, Theme::shellEdge.darker (0.2f), 7.0f);
+    Theme::stickerText (g, u8 ("mini fx phone \xc2\xb7 v" JucePlugin_VersionString), { 66.0f, 108.0f, 230.0f, 20.0f },
+                        Theme::cute (14.0f), Colours::white, Theme::shellEdge.darker (0.2f), 3.5f);
 
-    // Pantalla LCD
-    auto lcd = lcdArea.toFloat();
+    // Pantalla LCD de estado (cajita tipo videojuego)
+    auto lcd = lcdBox.toFloat();
+    g.setColour (Colour (0x55301030));
+    g.fillRoundedRectangle (lcd.translated (0.0f, 4.0f), 16.0f);
     g.setColour (Theme::lcdBezel);
-    g.fillRoundedRectangle (lcd, 18.0f);
-    g.setColour (Colours::white.withAlpha (0.25f));
-    g.drawRoundedRectangle (lcd.reduced (1.5f), 17.0f, 1.2f);
-    auto screen = lcd.reduced (8.0f);
-    g.setGradientFill (ColourGradient (Theme::lcdScreen, 0.0f, screen.getY(), Theme::lcdScreen.darker (0.04f), 0.0f, screen.getBottom(), false));
-    g.fillRoundedRectangle (screen, 12.0f);
+    g.fillRoundedRectangle (lcd, 16.0f);
+    auto lcdScreen = lcd.reduced (6.0f);
+    g.setColour (Theme::lcdScreen);
+    g.fillRoundedRectangle (lcdScreen, 11.0f);
     g.setColour (Theme::lcdGrid);
-    for (float y = screen.getY() + 2.0f; y < screen.getBottom() - 1.0f; y += 3.0f)
-        g.drawHorizontalLine ((int) y, screen.getX() + 4.0f, screen.getRight() - 4.0f);
+    for (float y = lcdScreen.getY() + 2.0f; y < lcdScreen.getBottom() - 1.0f; y += 3.0f)
+        g.drawHorizontalLine ((int) y, lcdScreen.getX() + 4.0f, lcdScreen.getRight() - 4.0f);
 
-    // Barra de estado: cobertura, nombre y batería
     g.setColour (Theme::lcdText);
     for (int i = 0; i < 4; ++i)
-        g.fillRect (screen.getX() + 14.0f + (float) i * 5.0f, screen.getY() + 16.0f - (float) i * 3.0f - 3.0f, 3.0f, 3.0f + (float) i * 3.0f);
+        g.fillRect (lcdScreen.getX() + 14.0f + (float) i * 5.0f, lcdScreen.getY() + 16.0f - (float) i * 3.0f - 3.0f, 3.0f, 3.0f + (float) i * 3.0f);
     g.setFont (Theme::lcd (11.0f));
-    g.drawText ("JUANI-FONE", Rectangle<float> (screen.getX(), screen.getY() + 4.0f, screen.getWidth(), 14.0f), Justification::centred);
-    auto bat = Rectangle<float> (screen.getRight() - 40.0f, screen.getY() + 6.0f, 22.0f, 10.0f);
+    g.drawText ("JUANI-FONE", Rectangle<float> (lcdScreen.getX(), lcdScreen.getY() + 4.0f, lcdScreen.getWidth(), 14.0f), Justification::centred);
+    auto bat = Rectangle<float> (lcdScreen.getRight() - 40.0f, lcdScreen.getY() + 6.0f, 22.0f, 10.0f);
     g.drawRect (bat, 1.2f);
     g.fillRect (bat.getRight(), bat.getCentreY() - 2.0f, 2.0f, 4.0f);
     for (int i = 0; i < 3; ++i)
         g.fillRect (bat.getX() + 2.0f + (float) i * 6.5f, bat.getY() + 2.0f, 5.0f, 6.0f);
 
-    // Rejilla de altavoz
-    for (int i = 0; i < 9; ++i)
-    {
-        g.setColour (Theme::shellEdge.withAlpha (0.55f));
-        g.fillEllipse ((float) editorW * 0.5f - 44.0f + (float) i * 11.0f, (float) editorH - 34.0f, 5.0f, 5.0f);
-    }
+    // Base translúcida de los knobs de ganancia
+    auto gains = Rectangle<float> (926.0f, 50.0f, 250.0f, 116.0f);
+    g.setColour (Colours::white.withAlpha (0.55f));
+    g.fillRoundedRectangle (gains, 18.0f);
+    g.setColour (Colours::white);
+    g.drawRoundedRectangle (gains, 18.0f, 1.5f);
 
     // Tarjetas de los módulos
     for (auto* panel : { &rrPanel, &dlPanel, &lfPanel, &grPanel })
@@ -594,17 +679,18 @@ void JuanigatorEditor::renderBackground (float scale)
         g.addTransform (AffineTransform::translation ((float) panel->getX(), (float) panel->getY()));
         panel->drawBackground (g);
     }
-
-    // Base de los knobs de ganancia
-    auto gains = Rectangle<float> (922.0f, 24.0f, 228.0f, 108.0f);
-    g.setColour (Colours::white.withAlpha (0.35f));
-    g.fillRoundedRectangle (gains, 20.0f);
-    g.setColour (Colours::white.withAlpha (0.7f));
-    g.drawRoundedRectangle (gains, 20.0f, 1.2f);
 }
 
 void JuanigatorEditor::paint (Graphics& g)
 {
+    // 1. Mundo pixelado (ampliado sin suavizado)
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.setImageResamplingQuality (Graphics::lowResamplingQuality);
+        g.drawImage (world.getImage(), screenRect.toFloat());
+    }
+
+    // 2. Todo lo estático por encima
     const float scale = jlimit (1.0f, 3.0f, Component::getApproximateScaleFactorForComponent (this));
     if (background.isNull() || std::abs (scale - backgroundScale) > 0.01f)
         renderBackground (scale);
@@ -614,22 +700,19 @@ void JuanigatorEditor::paint (Graphics& g)
 
 void JuanigatorEditor::resized()
 {
-    shellArea = getLocalBounds().reduced (10);
-    lcdArea = { 296, 22, 610, 112 };
-
-    // Dentro de la pantalla
-    const auto screen = lcdArea.reduced (8);
+    // Dentro de la cajita LCD
+    const auto screen = lcdBox.reduced (6);
     statusLabel.setBounds (screen.getX() + 14, screen.getY() + 20, screen.getWidth() - 200, 30);
-    captureButton.setBounds (screen.getX() + 12, screen.getBottom() - 42, 128, 36);
-    wetOnlyToggle.setBounds (screen.getX() + 150, screen.getBottom() - 38, 124, 28);
-    revealButton.setBounds (screen.getX() + 282, screen.getBottom() - 38, 92, 28);
-    dragZone.setBounds (screen.getRight() - 178, screen.getY() + 22, 166, screen.getHeight() - 30);
+    captureButton.setBounds (screen.getX() + 12, screen.getBottom() - 44, 128, 36);
+    wetOnlyToggle.setBounds (screen.getX() + 150, screen.getBottom() - 40, 124, 28);
+    revealButton.setBounds (screen.getX() + 282, screen.getBottom() - 40, 92, 28);
+    dragZone.setBounds (screen.getRight() - 176, screen.getY() + 22, 164, screen.getHeight() - 30);
 
-    inKnob.setBounds (936, 28, 96, 100);
-    outKnob.setBounds (1040, 28, 96, 100);
+    inKnob.setBounds (936, 56, 110, 106);
+    outKnob.setBounds (1056, 56, 110, 106);
 
     auto body = panelsArea;
-    const int gap = 12;
+    const int gap = 14;
     const int w = (body.getWidth() - gap * 3) / 4;
     for (auto* panel : { &rrPanel, &dlPanel, &lfPanel, &grPanel })
     {
@@ -637,10 +720,26 @@ void JuanigatorEditor::resized()
         body.removeFromLeft (gap);
     }
 
-    latencyLabel.setBounds (editorW - 460, editorH - 40, 420, 18);
+    latencyLabel.setBounds (editorW - 520, 676, 380, 16);
 
     mascot.setBounds (getLocalBounds());
-    mascot.setHome ({ 150.0f, 580.0f });   // hueco libre del panel 1
+    mascot.setHome ({ 120.0f, (float) (screenRect.getY() + world.groundRow * worldScale + 2) });
+
+    // Destellos sobre la carcasa
+    std::vector<Point<float>> tw;
+    Random r (99);
+    for (int i = 0; i < 22; ++i)
+    {
+        const int side = i % 4;
+        const float u = r.nextFloat();
+        if (side == 0) tw.push_back ({ 60.0f + u * 1120.0f, 21.0f });
+        else if (side == 1) tw.push_back ({ 60.0f + u * 1120.0f, 666.0f });
+        else if (side == 2) tw.push_back ({ 26.0f, 70.0f + u * 560.0f });
+        else tw.push_back ({ (float) editorW - 26.0f, 70.0f + u * 560.0f });
+    }
+    mascot.setTwinkles (std::move (tw));
+
+    if (intro) intro->setBounds (getLocalBounds());
 
     background = {};   // se regenera en el siguiente paint
 }
@@ -648,6 +747,19 @@ void JuanigatorEditor::resized()
 //==============================================================================
 void JuanigatorEditor::timerCallback()
 {
+    // Mundo de 8 bits: solo se repintan las franjas visibles (o todo durante la transición).
+    world.update (Time::getMillisecondCounterHiRes() * 0.001 - worldStart);
+    if (world.isTransitioning())
+        repaint (screenRect);
+    else
+    {
+        repaint (headerBand);
+        repaint (groundBand);
+    }
+
+    if (world.sceneJustChanged() && mascot.isVisible() && ! mascot.isTalking())
+        mascot.say (PixelWorld::sceneGreeting (world.getScene()), 3.5);
+
     // ¿Se ha tocado algún parámetro? Si cambian muchos a la vez (carga de preset) se ignora.
     const int changes = changeCount.exchange (0);
     if (changes > 0 && changes <= 4)

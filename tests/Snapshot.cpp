@@ -1,6 +1,7 @@
 // Herramienta de desarrollo: guarda una captura PNG de la interfaz.
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cstdlib>
 
 // Simula el transporte de Ableton para probar CAPTURE de principio a fin.
 struct FakePlayHead : juce::AudioPlayHead
@@ -57,6 +58,9 @@ int main (int argc, char** argv)
         for (auto id : juce::StringArray::fromTokens (argv[2], ",", ""))
             if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (1.0f);
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditorIfNeeded());
+    if (auto* off = std::getenv ("JGTR_WORLD_OFFSET"))
+        if (auto* je = dynamic_cast<JuanigatorEditor*> (ed.get()))
+            je->debugOffsetWorld (juce::String (off).getDoubleValue());
     // argv[3] = parámetro a tocar, argv[4] = segundos a esperar (para ver animaciones)
     if (argc > 4)
     {

@@ -250,6 +250,15 @@ void Mascot::timerCallback()
         lastParticleAreas[i] = area;
     }
 
+    for (auto& tw : twinkles)
+        repaint (Rectangle<float> (tw.x - 12.0f, tw.y - 12.0f, 24.0f, 24.0f).getSmallestIntegerContainer());
+
+    if (isRunningAtHome())
+    {
+        walkPhase += dt * 16.0f;
+        facing = 1.0f;
+    }
+
     const auto dirty = currentDirtyArea();
     repaint (dirty.getUnion (lastDirty));
     lastDirty = dirty;
@@ -257,6 +266,18 @@ void Mascot::timerCallback()
 
 void Mascot::paint (Graphics& g)
 {
+    // Destellos de la carcasa
+    for (size_t i = 0; i < twinkles.size(); ++i)
+    {
+        const float ph = (float) time * (1.3f + (float) (i % 5) * 0.37f) + (float) i * 1.7f;
+        const float k = std::pow (jmax (0.0f, std::sin (ph)), 6.0f);
+        if (k < 0.02f) continue;
+        g.setColour (Colours::white.withAlpha (0.95f * k));
+        g.fillPath (Theme::sparkle (twinkles[i], 3.0f + 8.0f * k), AffineTransform::rotation (ph * 0.3f, twinkles[i].x, twinkles[i].y));
+        g.setColour (Colours::white.withAlpha (0.35f * k));
+        g.fillEllipse (twinkles[i].x - 4.0f * k, twinkles[i].y - 4.0f * k, 8.0f * k, 8.0f * k);
+    }
+
     // Partículas (sutiles)
     for (auto& pt : particles)
     {
@@ -280,7 +301,7 @@ void Mascot::paint (Graphics& g)
     // Cocodrila
     Pose pose;
     pose.facing = facing;
-    pose.walking = mode == Mode::walking;
+    pose.walking = mode == Mode::walking || isRunningAtHome();
     pose.walkPhase = walkPhase;
     pose.bob = pose.walking ? -std::abs (std::sin (walkPhase)) * 5.0f
                             : -hop + std::sin ((float) time * 2.4f) * 1.2f;

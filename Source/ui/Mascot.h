@@ -24,6 +24,13 @@ public:
 
     // Decir algo ahora mismo.
     void say (const juce::String& text, double seconds = 4.5);
+    bool isTalking() const noexcept { return time < bubbleUntil; }
+
+    // En su sitio de descanso "corre" sin moverse (el mundo avanza por debajo).
+    void setRunsAtHome (bool shouldRun) { runsAtHome = shouldRun; }
+
+    // Destellos que parpadean en puntos fijos (p. ej. la carcasa del móvil).
+    void setTwinkles (std::vector<juce::Point<float>> points) { twinkles = std::move (points); }
 
     void paint (juce::Graphics&) override;
     bool hitTest (int, int) override { return false; }
@@ -68,6 +75,10 @@ private:
     struct Particle { juce::Point<float> p; float size, speed, age, life, sway; bool isHeart; };
     std::vector<Particle> particles;
     std::vector<juce::Rectangle<int>> lastParticleAreas;
+
+    std::vector<juce::Point<float>> twinkles;
+    bool runsAtHome = false;
+    bool isRunningAtHome() const noexcept { return runsAtHome && mode == Mode::idle && pos.getDistanceFrom (home) < 3.0f; }
 
     juce::Rectangle<int> lastDirty;
     juce::Random rng;
