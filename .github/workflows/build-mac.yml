@@ -10,7 +10,12 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-15-intel
+    # Se lanza en varios tipos de Mac a la vez: el primero que termine publica el zip.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ macos-15-intel, macos-15, macos-26, macos-latest ]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +62,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Si otro Mac ya ha publicado este mismo commit, no hace falta repetir.
+          if gh release view ultima-version --json body --jq .body 2>/dev/null | grep -q "${GITHUB_SHA::7}"; then
+            echo "Ya publicado por otro runner"; exit 0
+          fi
           gh release delete ultima-version --yes --cleanup-tag || true
           gh release create ultima-version Juanigator-Mac.zip \
             --title "Juanigator - ultima version" \
