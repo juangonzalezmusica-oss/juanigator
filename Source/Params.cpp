@@ -65,7 +65,7 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     b (PID::dlPingPong, "RevDelay PingPong", d.dlPingPong);
 
     // 3. Lo-Fi
-    b (PID::lfOn,   "LoFi On", false);
+    b (PID::lfOn,   "LoFi On", true);
     b (PID::tapeOn, "Tape On", d.tapeOn);
     f (PID::tapeDrive, "Tape Drive", { 0.0f, 100.0f, 0.1f }, d.tapeDrive, pct());
     b (PID::wobOn,  "Wobble On", d.wobOn);

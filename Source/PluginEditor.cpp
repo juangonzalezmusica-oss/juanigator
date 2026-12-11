@@ -244,6 +244,20 @@ ModulePanel::ModulePanel (AudioProcessorValueTreeState& s, const String& t, cons
 {
     addAndMakeVisible (power);
     addAndMakeVisible (screen);
+    power.onStateChange = [this] { repaint(); };
+}
+
+// Bloque apagado: se ve oscurecido (el boton ON queda claro para poder encenderlo)
+void ModulePanel::paintOverChildren (Graphics& g)
+{
+    if (power.getToggleState()) return;
+    Path p;
+    p.setUsingNonZeroWinding (false);
+    p.addRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f), 22.0f);
+    auto pb = power.getBounds().toFloat().reduced (1.5f);
+    p.addRoundedRectangle (pb, pb.getHeight() * 0.5f);
+    g.setColour (Colour (0xff2a1030).withAlpha (0.46f));
+    g.fillPath (p);
 }
 
 void ModulePanel::setLayout (std::vector<int> heights, int screenH, bool withStripes)

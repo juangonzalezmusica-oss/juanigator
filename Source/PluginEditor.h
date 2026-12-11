@@ -89,6 +89,7 @@ namespace UI
         juce::Component& addToggle (const juce::String& paramID, const juce::String& buttonText, int col, int row);
         juce::Component& addCombo (const juce::String& paramID, int col, int row);
         juce::Component& getPower() { return power; }
+        void paintOverChildren (juce::Graphics&) override;
 
         void drawBackground (juce::Graphics&) const;   // en coordenadas del panel
         void resized() override;
