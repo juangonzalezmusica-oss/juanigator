@@ -8,7 +8,7 @@ REPO_ZIP="https://github.com/juangonzalezmusica-oss/juanigator/archive/refs/head
 CMAKE_URL="https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz"
 
 echo ""
-echo "  == Juanigator: compilar e instalar (script v3) =="
+echo "  == Juanigator: compilar e instalar (script v4) =="
 echo ""
 
 # 1. Herramientas de Apple (compilador)
@@ -41,7 +41,7 @@ ditto -x -k src.zip src
 rm src.zip
 SRC="$WORK/src/juanigator-main"
 
-# 4. Compilar (solo para la arquitectura de este Mac: mas rapido)
+# 4. Compilar (universal: Apple Silicon + Intel, por si Ableton va con Rosetta)
 SDK="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
 if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
     echo "  No encuentro el SDK de macOS. Reinstala las Command Line Tools con:"
@@ -57,13 +57,13 @@ export CXX="$(xcrun -f clang++)"
 echo "  SDK: $SDK"
 
 # Si una compilacion anterior se configuro sin SDK, se empieza de cero.
-if [ -f build/CMakeCache.txt ] && ! grep -q "JGTR_SCRIPT_V3" build/CMakeCache.txt; then
+if [ -f build/CMakeCache.txt ] && ! grep -q "JGTR_SCRIPT_V4" build/CMakeCache.txt; then
     rm -rf build
 fi
 
 echo "  Compilando (la primera vez tarda un rato, paciencia)..."
-"$CMAKE" -S "$SRC" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
-         -DCMAKE_OSX_SYSROOT="$SDK" -DJGTR_SCRIPT_V3=ON >/dev/null
+"$CMAKE" -S "$SRC" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+         -DCMAKE_OSX_SYSROOT="$SDK" -DJGTR_SCRIPT_V4=ON >/dev/null
 "$CMAKE" --build build --config Release -j "$(sysctl -n hw.ncpu)" --target Juanigator_VST3 Juanigator_AU
 
 # 5. Instalar
