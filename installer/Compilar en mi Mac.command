@@ -8,7 +8,7 @@ REPO_ZIP="https://github.com/juangonzalezmusica-oss/juanigator/archive/refs/head
 CMAKE_URL="https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz"
 
 echo ""
-echo "  == Juanigator: compilar e instalar (script v4) =="
+echo "  == Juanigator: compilar e instalar (script v5) =="
 echo ""
 
 # 1. Herramientas de Apple (compilador)
@@ -40,6 +40,9 @@ mkdir src
 ditto -x -k src.zip src
 rm src.zip
 SRC="$WORK/src/juanigator-main"
+# Las fechas del zip pueden parecer mas antiguas que la compilacion anterior (zona horaria):
+# se marcan como recien modificados para que siempre se recompile el codigo nuevo.
+find "$SRC" -type f -exec touch {} +
 
 # 4. Compilar (universal: Apple Silicon + Intel, por si Ableton va con Rosetta)
 SDK="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
