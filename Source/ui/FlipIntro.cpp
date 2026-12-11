@@ -5,22 +5,39 @@ using namespace juce;
 namespace
 {
     float easeInOut (float x) { x = jlimit (0.0f, 1.0f, x); return x * x * (3.0f - 2.0f * x); }
-    float easeOutBack (float x)
-    {
-        x = jlimit (0.0f, 1.0f, x);
-        const float c1 = 1.70158f, c3 = c1 + 1.0f;
-        return 1.0f + c3 * std::pow (x - 1.0f, 3.0f) + c1 * std::pow (x - 1.0f, 2.0f);
-    }
 
-    // Proporciones del móvil cerrado
-    constexpr float phoneW = 250.0f, phoneH = 360.0f;
+    // Proporciones del móvil cerrado y margen alrededor (la ventana se ajusta al móvil)
+    constexpr float phoneW = 220.0f, phoneH = 316.0f, margin = 0.0f;
+    constexpr int closedW = (int) (phoneW + margin * 2), closedH = (int) (phoneH + margin * 2);
+    constexpr int openH = (int) (phoneH * 2 + margin * 2);
+
+    // Tiempos
+    constexpr float tFlip0 = 0.4f, tFlip1 = 1.0f, tZoom0 = 1.15f, tZoom1 = 1.65f;
+
     // Pantalla interior dentro de la tapa (relativa a la tapa)
     Rectangle<float> innerScreenOf (Rectangle<float> lid) { return lid.reduced (lid.getWidth() * 0.1f, lid.getHeight() * 0.1f); }
 }
 
-FlipIntro::FlipIntro (Rectangle<float> screen, const Image* w, std::function<void()> done)
-    : finalScreen (screen), world (w), onFinished (std::move (done))
+Point<int> FlipIntro::initialSize() { return { closedW, closedH }; }
+
+Point<int> FlipIntro::windowSizeAt (double time) const
 {
+    const float tt = (float) time;
+    const float flip = easeInOut ((tt - tFlip0) / (tFlip1 - tFlip0));
+    const float zoom = easeInOut ((tt - tZoom0) / (tZoom1 - tZoom0));
+    // Alto = tapa visible + base: la ventana es siempre exactamente el móvil
+    const float lidVisible = phoneH * jmax (0.0f, -std::cos (flip * MathConstants<float>::pi));
+    const float h1 = flip < 1.0f ? jmax ((float) closedH, lidVisible + phoneH) : (float) openH;
+    const float w = (float) closedW + (float) (finalSize.x - closedW) * zoom;
+    const float h = h1 + ((float) finalSize.y - h1) * zoom;
+    return { roundToInt (w), roundToInt (h) };
+}
+
+FlipIntro::FlipIntro (Rectangle<float> screen, Point<int> size, const Image* w,
+                      std::function<void (int, int)> resize, std::function<void()> done)
+    : finalScreen (screen), finalSize (size), world (w), onResize (std::move (resize)), onFinished (std::move (done))
+{
+    lastRequested = initialSize();
     setOpaque (false);
     startTime = Time::getMillisecondCounterHiRes() * 0.001;
     startTimerHz (60);
@@ -30,9 +47,20 @@ void FlipIntro::timerCallback()
 {
     t = Time::getMillisecondCounterHiRes() * 0.001 - startTime;
     if (t >= duration)
+    {
         finish();
-    else
-        repaint();
+        return;
+    }
+
+    // La ventana crece con el móvil (solo se pide cuando cambia de verdad)
+    const auto want = windowSizeAt (t);
+    if (onResize && (std::abs (want.x - lastRequested.x) >= 3 || std::abs (want.y - lastRequested.y) >= 3
+                     || (want != lastRequested && t > tZoom1)))
+    {
+        lastRequested = want;
+        onResize (want.x, want.y);
+    }
+    repaint();
 }
 
 void FlipIntro::finish()
@@ -41,6 +69,7 @@ void FlipIntro::finish()
     finished = true;
     stopTimer();
     setVisible (false);
+    if (onResize) onResize (finalSize.x, finalSize.y);
     if (onFinished) onFinished();
 }
 
@@ -130,38 +159,36 @@ void FlipIntro::paint (Graphics& g)
 {
     const float tt = (float) t;
     const auto full = getLocalBounds().toFloat();
-    const auto centre = full.getCentre();
 
     // Fase final: se desvanece dejando ver el plugin real
-    const float fadeStart = 1.55f;
+    const float fadeStart = tZoom1;
     const float overlayAlpha = tt < fadeStart ? 1.0f : 1.0f - easeInOut ((tt - fadeStart) / ((float) duration - fadeStart));
     if (overlayAlpha <= 0.0f) return;
     g.beginTransparencyLayer (overlayAlpha);
 
-    // Fondo
-    g.setColour (Theme::wallpaper);
+    // Sin fondo: la ventana es solo el móvil (las esquinitas, del color de la carcasa).
+    // Al ampliar aparece el papel pintado del plugin.
+    const float zoomBg = easeInOut ((tt - tZoom0) / (tZoom1 - tZoom0));
+    g.setColour (Theme::shellBottom.interpolatedWith (Theme::wallpaper, zoomBg));
     g.fillAll();
-    for (int y = 0; y < getHeight(); y += 26)
-        for (int x = (y / 26) % 2 * 13; x < getWidth(); x += 26)
-        {
-            g.setColour (Theme::wallpaperDots);
-            g.fillPath (Theme::heart ({ (float) x - 5.0f, (float) y - 5.0f, 10.0f, 9.0f }));
-        }
 
-    // Geometría del móvil (sin zoom)
-    const float appear = easeOutBack (tt / 0.45f);
-    const float s0 = 0.6f + 0.4f * appear;
-    auto base = Rectangle<float> (phoneW, phoneH).withCentre (centre).translated (0.0f, phoneH * 0.25f);
-    const float hingeY = base.getY();
+    // Geometría del móvil en la ventana "abierta" (ancho del móvil cerrado, alto de abierto).
+    // Mientras se abre, la ventana crece hacia abajo: la bisagra baja a la vez que sube la tapa.
+    const float flip = easeInOut ((tt - tFlip0) / (tFlip1 - tFlip0));
+    const float zoom = easeInOut ((tt - tZoom0) / (tZoom1 - tZoom0));
+    const float hingeY = margin + (flip < 1.0f ? phoneH * jmax (0.0f, -std::cos (flip * MathConstants<float>::pi)) : phoneH);
+    auto base = Rectangle<float> (margin, hingeY, phoneW, phoneH);
 
-    const float flip = easeInOut ((tt - 0.45f) / 0.55f);     // 0..1 apertura
     const float cosA = std::cos (flip * MathConstants<float>::pi);
     auto lidOuter = Rectangle<float> (base.getX(), hingeY, phoneW, phoneH * jmax (0.0f, cosA));
     auto lidInnerFull = Rectangle<float> (base.getX(), hingeY - phoneH, phoneW, phoneH);
     auto lidInner = Rectangle<float> (base.getX(), hingeY - phoneH * jmax (0.0f, -cosA), phoneW, phoneH * jmax (0.0f, -cosA));
 
+    // Saltito inicial del móvil cerrado
+    const float s0 = 1.0f;
+    const auto pivot = Point<float> (margin + phoneW * 0.5f, margin + phoneH * 0.5f);
+
     // Zoom final: la pantalla interior pasa a ocupar la pantalla del plugin
-    const float zoom = easeInOut ((tt - 1.0f) / 0.55f);
     const auto from = innerScreenOf (lidInnerFull);
     const float sx = finalScreen.getWidth() / from.getWidth();
     const float sy = finalScreen.getHeight() / from.getHeight();
@@ -172,39 +199,21 @@ void FlipIntro::paint (Graphics& g)
 
     {
         Graphics::ScopedSaveState ss (g);
-        g.addTransform (AffineTransform::scale (s0, s0, centre.x, centre.y).followedBy (zoomXf));
-
-        // Sombra
-        g.setColour (Colour (0x40a0306a));
-        g.fillEllipse (base.getX() + 10.0f, base.getBottom() + 4.0f, phoneW - 20.0f, 16.0f);
+        g.addTransform (AffineTransform::scale (s0, s0, pivot.x, pivot.y).followedBy (zoomXf));
 
         drawBase (g, base);
 
         // Bisagra
-        auto hinge = Rectangle<float> (base.getX() + 30.0f, hingeY - 9.0f, phoneW - 60.0f, 18.0f);
+        auto hinge = Rectangle<float> (base.getX() + 26.0f, hingeY - 8.0f, phoneW - 52.0f, 16.0f);
         g.setGradientFill (ColourGradient (Colour (0xffffe6f2), 0.0f, hinge.getY(), Colour (0xffd94690), 0.0f, hinge.getBottom(), false));
-        g.fillRoundedRectangle (hinge, 9.0f);
+        g.fillRoundedRectangle (hinge, 8.0f);
 
         if (cosA > 0.0f)
             drawLidOuter (g, lidOuter);
         else
         {
-            const float flash = tt > 0.95f && tt < 1.35f ? 1.0f - (tt - 0.95f) / 0.4f : 0.0f;
+            const float flash = tt > 0.95f && tt < 1.4f ? 1.0f - (tt - 0.95f) / 0.45f : 0.0f;
             drawLidInner (g, lidInner, flash * 0.9f);
-        }
-    }
-
-    // Brillitos alrededor durante la apertura
-    if (tt < 1.4f)
-    {
-        Random r (7);
-        for (int i = 0; i < 14; ++i)
-        {
-            const float a = r.nextFloat() * MathConstants<float>::twoPi;
-            const float dist = 150.0f + r.nextFloat() * 220.0f + tt * 60.0f;
-            const float pulse = 0.5f + 0.5f * std::sin (tt * 9.0f + (float) i);
-            g.setColour ((i % 2 ? Colours::white : Theme::rrAccent).withAlpha (0.85f * pulse));
-            g.fillPath (Theme::sparkle ({ centre.x + std::cos (a) * dist, centre.y + std::sin (a) * dist * 0.7f }, 6.0f + 5.0f * pulse));
         }
     }
 

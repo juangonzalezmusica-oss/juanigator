@@ -18,6 +18,8 @@ public:
 
     // Punto (pies) donde descansa cuando no hay nada que hacer.
     void setHome (juce::Point<float> feet);
+    /** Vuelve a casa al instante (p. ej. tras la intro, cuando la ventana ya tiene su tamaño). */
+    void resetToHome() { pos = target = home; mode = Mode::idle; repaint(); }
 
     // Ir a un control (coordenadas de este componente). isButton = pulsar en vez de girar.
     void goTo (juce::Rectangle<float> control, bool isButton);

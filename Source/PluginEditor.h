@@ -52,12 +52,33 @@ namespace UI
         std::unique_ptr<ButtonAttachment> attachment;
     };
 
+    // Pantallita LCD animada de cada módulo (dibujo pixelado que reacciona a los parámetros).
+    class MiniScreen : public juce::Component
+    {
+    public:
+        using Painter = std::function<void (juce::Graphics&, juce::Rectangle<float>, float px, double t)>;
+        MiniScreen (juce::RangedAudioParameter* powerParam, juce::Colour colour) : power (powerParam), accent (colour) {}
+        void setPainter (Painter p) { painter = std::move (p); }
+        void advance (double now) { t = now; repaint(); }
+        void paint (juce::Graphics&) override;
+
+    private:
+        juce::RangedAudioParameter* power;
+        juce::Colour accent;
+        Painter painter;
+        double t = 0;
+    };
+
     // Panel de un módulo. Su fondo se pinta en la imagen cacheada del editor.
     class ModulePanel : public juce::Component
     {
     public:
         ModulePanel (juce::AudioProcessorValueTreeState&, const juce::String& title, const juce::String& subtitle,
                      const juce::String& powerParamID, juce::Colour accent);
+
+        /** Alturas de cada fila y altura de la pantallita (0 = sin pantalla). */
+        void setLayout (std::vector<int> rowHeights, int screenHeight, bool stripes = false);
+        MiniScreen& getScreen() { return screen; }
 
         juce::Component& addKnob (const juce::String& paramID, const juce::String& name, int col, int row);
         juce::Component& addToggle (const juce::String& paramID, const juce::String& buttonText, int col, int row);
@@ -74,6 +95,11 @@ namespace UI
         juce::String title, subtitle;
         juce::Colour accent;
         Toggle power;
+        MiniScreen screen;
+        std::vector<int> rowHeights;
+        int screenHeight = 0;
+        bool stripes = false;
+        std::vector<juce::Rectangle<int>> rowRects;
         std::vector<std::unique_ptr<juce::Component>> owned;
         std::vector<std::unique_ptr<ComboAttachment>> comboAttachments;
         std::vector<Cell> cells;
@@ -113,6 +139,7 @@ private:
     void parameterChanged (const juce::String& paramID, float newValue) override;
     void updateStatus();
     void renderBackground (float scale);
+    void setupScreens();
     void registerControl (const juce::String& paramID, juce::Component& c, bool isButton);
 
     JuanigatorProcessor& proc;

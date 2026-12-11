@@ -10,12 +10,17 @@ class FlipIntro : public juce::Component, private juce::Timer
 public:
     // finalScreen: rectángulo de la pantalla del plugin (coordenadas de este componente).
     // world: imagen del mundo pixelado que se ve en la pantalla al encenderse.
-    FlipIntro (juce::Rectangle<float> finalScreen, const juce::Image* world, std::function<void()> onFinished);
+    // finalSize: tamaño final del editor. onResize: pide a la ventana un tamaño nuevo
+    // (la ventana empieza del tamaño del móvil cerrado y crece con la animación).
+    FlipIntro (juce::Rectangle<float> finalScreen, juce::Point<int> finalSize, const juce::Image* world,
+               std::function<void (int, int)> onResize, std::function<void()> onFinished);
+
+    static juce::Point<int> initialSize();
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override { finish(); }
 
-    static constexpr double duration = 1.9;
+    static constexpr double duration = 2.0;
 
 private:
     void timerCallback() override;
@@ -25,9 +30,14 @@ private:
     void drawLidOuter (juce::Graphics&, juce::Rectangle<float> lid) const;
     void drawLidInner (juce::Graphics&, juce::Rectangle<float> lid, float flash) const;
 
+    juce::Point<int> windowSizeAt (double time) const;
+
     juce::Rectangle<float> finalScreen;
+    juce::Point<int> finalSize;
     const juce::Image* world;
+    std::function<void (int, int)> onResize;
     std::function<void()> onFinished;
+    juce::Point<int> lastRequested;
     double startTime = 0, t = 0;
     bool finished = false;
 };

@@ -44,42 +44,57 @@ LookAndFeel::LookAndFeel()
 void LookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos,
                                     float start, float end, Slider& s)
 {
-    auto bounds = Rectangle<int> (x, y, w, h).toFloat().reduced (3.0f);
+    auto bounds = Rectangle<int> (x, y, w, h).toFloat().reduced (2.0f);
     const float radius = jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto c = bounds.getCentre();
     const float angle = start + pos * (end - start);
     const auto accent = s.findColour (Slider::rotarySliderFillColourId);
 
-    // Anillo de valor
-    const float ringW = jmax (4.0f, radius * 0.2f);
-    const float ringR = radius - ringW * 0.5f;
-    Path track, value;
-    track.addCentredArc (c.x, c.y, ringR, ringR, 0.0f, start, end, true);
-    value.addCentredArc (c.x, c.y, ringR, ringR, 0.0f, start, angle, true);
-    g.setColour (Theme::cardEdge);
-    g.strokePath (track, PathStrokeType (ringW, PathStrokeType::curved, PathStrokeType::rounded));
-    g.setColour (accent);
-    g.strokePath (value, PathStrokeType (ringW, PathStrokeType::curved, PathStrokeType::rounded));
+    // Escala de "pedrería": puntitos que se encienden con el valor
+    const float dotR = jmax (2.0f, radius * 0.075f);
+    const float ringR = radius - dotR - 1.0f;
+    const int numDots = jlimit (11, 21, (int) (radius / 2.6f));
+    for (int i = 0; i < numDots; ++i)
+    {
+        const float f = (float) i / (float) (numDots - 1);
+        const float a = start + f * (end - start);
+        const Point<float> p (c.x + ringR * std::sin (a), c.y - ringR * std::cos (a));
+        const bool lit = f <= pos + 0.001f;
+        const float r = lit ? dotR : dotR * 0.8f;
+        g.setColour (lit ? accent : Theme::cardEdge);
+        g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
+        if (lit)
+        {
+            g.setColour (Colours::white.withAlpha (0.8f));
+            g.fillEllipse (p.x - r * 0.55f, p.y - r * 0.65f, r * 0.6f, r * 0.6f);
+        }
+    }
 
-    // Botón "jelly"
-    const float kr = ringR - ringW * 0.95f;
+    // Botón perlado (como las teclas del móvil)
+    const float kr = ringR - dotR * 2.4f;
     auto knob = Rectangle<float> (kr * 2.0f, kr * 2.0f).withCentre (c);
-    g.setColour (Colour (0x30a0306a));
-    g.fillEllipse (knob.translated (0.0f, 2.0f));
+    g.setColour (Colour (0x38a0306a));
+    g.fillEllipse (knob.translated (0.0f, kr * 0.08f + 1.5f));
     g.setGradientFill (ColourGradient (Colours::white, knob.getX(), knob.getY(),
-                                       accent.withSaturation (0.35f).brighter (0.25f), knob.getRight(), knob.getBottom(), false));
+                                       accent.withSaturation (0.28f).brighter (0.35f), knob.getRight(), knob.getBottom(), false));
     g.fillEllipse (knob);
-    auto shine = knob.reduced (kr * 0.25f, kr * 0.12f).removeFromTop (kr * 0.75f);
-    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.9f), shine.getX(), shine.getY(),
+    g.setColour (accent.withAlpha (0.18f));
+    g.drawEllipse (knob.reduced (kr * 0.16f), jmax (1.0f, kr * 0.06f));
+    auto shine = knob.reduced (kr * 0.28f, kr * 0.1f).removeFromTop (kr * 0.7f);
+    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.95f), shine.getX(), shine.getY(),
                                        Colours::white.withAlpha (0.0f), shine.getX(), shine.getBottom(), false));
     g.fillEllipse (shine);
-    g.setColour (accent.darker (0.25f));
-    g.drawEllipse (knob, 1.3f);
+    g.setColour (accent.darker (0.2f));
+    g.drawEllipse (knob, jmax (1.2f, kr * 0.05f));
 
-    // Indicador: corazoncito
-    const float hr = kr * 0.62f;
-    const Point<float> hp (c.x + hr * std::sin (angle), c.y - hr * std::cos (angle));
-    const float hs = jmax (6.0f, kr * 0.42f);
+    // Aguja bien visible + corazoncito en la punta
+    const Point<float> dir (std::sin (angle), -std::cos (angle));
+    const auto p0 = c + dir * (kr * 0.12f);
+    const auto p1 = c + dir * (kr * 0.62f);
+    g.setColour (accent.darker (0.35f));
+    g.drawLine ({ p0, p1 }, jmax (2.5f, kr * 0.13f));
+    const float hs = jmax (6.0f, kr * 0.36f);
+    const auto hp = c + dir * (kr * 0.74f);
     g.setColour (accent.darker (0.1f));
     g.fillPath (Theme::heart ({ hp.x - hs * 0.5f, hp.y - hs * 0.45f, hs, hs * 0.9f }));
 }
@@ -160,7 +175,7 @@ void LookAndFeel::drawLabel (Graphics& g, Label& l)
     // Las cajas de valor de los potenciómetros parecen pantallitas LCD.
     if (dynamic_cast<Slider*> (l.getParentComponent()) != nullptr && ! l.isBeingEdited())
     {
-        auto r = l.getLocalBounds().toFloat().reduced (8.0f, 0.5f);
+        auto r = l.getLocalBounds().toFloat().reduced (6.0f, 1.0f);
         g.setColour (Theme::lcdScreen);
         g.fillRoundedRectangle (r, 6.0f);
         g.setColour (Theme::cardEdge);
@@ -178,7 +193,7 @@ void LookAndFeel::drawLabel (Graphics& g, Label& l)
 Knob::Knob (AudioProcessorValueTreeState& state, const String& paramID, const String& name, Colour accent)
 {
     slider.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle (Slider::TextBoxBelow, false, 84, 18);
+    slider.setTextBoxStyle (Slider::TextBoxBelow, false, 86, 20);
     slider.setColour (Slider::rotarySliderFillColourId, accent);
     auto* p = state.getParameter (paramID);
     slider.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()));
@@ -186,8 +201,8 @@ Knob::Knob (AudioProcessorValueTreeState& state, const String& paramID, const St
 
     label.setText (name, dontSendNotification);
     label.setJustificationType (Justification::centred);
-    label.setFont (Theme::cute (12.5f));
-    label.setColour (Label::textColourId, Theme::softInk);
+    label.setFont (Theme::cute (13.0f));
+    label.setColour (Label::textColourId, Theme::ink);
     label.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (label);
 
@@ -197,8 +212,10 @@ Knob::Knob (AudioProcessorValueTreeState& state, const String& paramID, const St
 void Knob::resized()
 {
     auto r = getLocalBounds();
-    label.setBounds (r.removeFromTop (16));
-    slider.setBounds (r);
+    label.setBounds (r.removeFromTop (17));
+    // Diámetro limitado para que no queden gigantes; la caja de valor necesita 86 px.
+    const int d = jmin (r.getWidth(), r.getHeight() - 20, 68);
+    slider.setBounds (r.withSizeKeepingCentre (jmax (90, d), d + 22).withY (r.getY()));
 }
 
 //==============================================================================
@@ -213,9 +230,19 @@ Toggle::Toggle (AudioProcessorValueTreeState& state, const String& paramID, cons
 //==============================================================================
 ModulePanel::ModulePanel (AudioProcessorValueTreeState& s, const String& t, const String& sub,
                           const String& powerParamID, Colour a)
-    : state (s), title (t), subtitle (sub), accent (a), power (s, powerParamID, "ON", a)
+    : state (s), title (t), subtitle (sub), accent (a), power (s, powerParamID, "ON", a),
+      screen (s.getParameter (powerParamID), a)
 {
     addAndMakeVisible (power);
+    addAndMakeVisible (screen);
+}
+
+void ModulePanel::setLayout (std::vector<int> heights, int screenH, bool withStripes)
+{
+    rowHeights = std::move (heights);
+    screenHeight = screenH;
+    stripes = withStripes;
+    screen.setVisible (screenH > 0);
 }
 
 Component& ModulePanel::addKnob (const String& paramID, const String& name, int col, int row)
@@ -282,8 +309,25 @@ void ModulePanel::drawBackground (Graphics& g) const
     g.drawFittedText (title, badge.reduced (10.0f, 0.0f).toNearestInt(), Justification::centred, 1, 0.8f);
 
     g.setColour (Theme::softInk);
-    g.setFont (Theme::cute (12.0f));
+    g.setFont (Theme::cute (12.5f));
     g.drawText (subtitle, Rectangle<float> (20.0f, 42.0f, r.getWidth() - 40.0f, 16.0f), Justification::centredLeft);
+
+    // Franjas suaves detrás de cada fila (en Lo-Fi agrupan cada efecto con sus knobs)
+    for (size_t i = 0; i < rowRects.size(); ++i)
+    {
+        auto rr = rowRects[i].toFloat().reduced (0.0f, 2.0f);
+        if (stripes)
+        {
+            g.setColour (accent.withAlpha (i % 2 == 0 ? 0.09f : 0.05f));
+            g.fillRoundedRectangle (rr, 14.0f);
+        }
+        else if (i > 0)
+        {
+            g.setColour (accent.withAlpha (0.18f));
+            for (float x = rr.getX() + 16.0f; x < rr.getRight() - 16.0f; x += 7.0f)
+                g.fillEllipse (x, rr.getY() - 1.0f, 2.2f, 2.2f);
+        }
+    }
 
     // Brillitos decorativos
     g.setColour (accent.withAlpha (0.35f));
@@ -296,20 +340,81 @@ void ModulePanel::resized()
 {
     auto r = getLocalBounds().reduced (12, 10);
     power.setBounds (Rectangle<int> (getWidth() - 74, 13, 60, 28));
-    r.removeFromTop (50);
+    r.removeFromTop (52);
 
-    const int cols = 3;
-    const int rowH = 82;
-    const int colW = r.getWidth() / cols;
-
-    for (auto& c : cells)
+    if (screenHeight > 0)
     {
-        Rectangle<int> cell (r.getX() + c.col * colW, r.getY() + c.row * rowH, colW, rowH);
-        if (c.compact)
-            c.comp->setBounds (cell.reduced (3).withSizeKeepingCentre (cell.getWidth() - 8, 30).translated (0, -6));
-        else
-            c.comp->setBounds (cell.reduced (2));
+        screen.setBounds (r.removeFromTop (screenHeight).reduced (4, 0));
+        r.removeFromTop (6);
     }
+
+    int numRows = 0;
+    for (auto& c : cells) numRows = jmax (numRows, c.row + 1);
+    auto heights = rowHeights;
+    if ((int) heights.size() < numRows)
+        heights.resize ((size_t) numRows, r.getHeight() / jmax (1, numRows));
+
+    rowRects.clear();
+    int y = r.getY();
+    for (int row = 0; row < numRows; ++row)
+    {
+        Rectangle<int> rowRect (r.getX(), y, r.getWidth(), heights[(size_t) row]);
+        rowRects.push_back (rowRect);
+        y += rowRect.getHeight();
+
+        // Las celdas de la fila se reparten el ancho; "col" solo decide el orden.
+        std::vector<Cell*> inRow;
+        for (auto& c : cells)
+            if (c.row == row) inRow.push_back (&c);
+        std::sort (inRow.begin(), inRow.end(), [] (Cell* a, Cell* b) { return a->col < b->col; });
+
+        const int n = (int) inRow.size();
+        const int slots = stripes ? 3 : n;      // en Lo-Fi todo alineado en 3 columnas
+        const int colW = rowRect.getWidth() / jmax (1, slots);
+        for (int i = 0; i < n; ++i)
+        {
+            const int slot = stripes ? inRow[(size_t) i]->col : i;
+            Rectangle<int> cell (rowRect.getX() + slot * colW, rowRect.getY(), colW, rowRect.getHeight());
+            if (inRow[(size_t) i]->compact)
+                inRow[(size_t) i]->comp->setBounds (cell.reduced (4, 0).withSizeKeepingCentre (cell.getWidth() - 10, 32));
+            else
+                inRow[(size_t) i]->comp->setBounds (cell.reduced (2, 4));
+        }
+    }
+}
+
+//==============================================================================
+void MiniScreen::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (Theme::lcdBezel);
+    g.fillRoundedRectangle (r, 12.0f);
+    auto scr = r.reduced (5.0f);
+    g.setColour (Theme::lcdScreen);
+    g.fillRoundedRectangle (scr, 8.0f);
+
+    const bool on = power == nullptr || power->getValue() > 0.5f;
+    const float px = 4.0f;   // tamaño del "píxel"
+    {
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (scr.reduced (2.0f).toNearestInt());
+        if (on && painter)
+            painter (g, scr.reduced (6.0f, 5.0f), px, t);
+        else
+        {
+            g.setColour (Theme::lcdText.withAlpha (0.35f));
+            g.setFont (Theme::lcd (13.0f));
+            const int z = (int) (t * 1.5) % 3;
+            g.drawText (String ("zZz").substring (0, z + 1) + "  OFF", scr, Justification::centred);
+        }
+    }
+
+    // Rejilla de LCD + reflejo
+    g.setColour (Theme::lcdGrid);
+    for (float yy = scr.getY() + 1.0f; yy < scr.getBottom(); yy += px)
+        g.drawHorizontalLine ((int) yy, scr.getX() + 3.0f, scr.getRight() - 3.0f);
+    g.setColour (Colours::white.withAlpha (0.25f));
+    g.fillRoundedRectangle (scr.withHeight (scr.getHeight() * 0.3f).reduced (6.0f, 2.0f), 4.0f);
 }
 
 //==============================================================================
@@ -389,10 +494,10 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     // 2. Reverse Delay
     registerControl (PID::dlRate,     dlPanel.addCombo (PID::dlRate, 0, 0), true);
     registerControl (PID::dlPingPong, dlPanel.addToggle (PID::dlPingPong, "PING-PONG", 1, 0), true);
-    registerControl (PID::dlMix,      dlPanel.addKnob (PID::dlMix, "MIX", 2, 0), false);
+    registerControl (PID::dlMix,      dlPanel.addKnob (PID::dlMix, "MIX", 1, 1), false);
     registerControl (PID::dlFeedback, dlPanel.addKnob (PID::dlFeedback, "FEEDBACK", 0, 1), false);
-    registerControl (PID::dlLowCut,   dlPanel.addKnob (PID::dlLowCut, "LOW CUT", 1, 1), false);
-    registerControl (PID::dlHighCut,  dlPanel.addKnob (PID::dlHighCut, "HIGH CUT", 2, 1), false);
+    registerControl (PID::dlLowCut,   dlPanel.addKnob (PID::dlLowCut, "LOW CUT", 0, 2), false);
+    registerControl (PID::dlHighCut,  dlPanel.addKnob (PID::dlHighCut, "HIGH CUT", 1, 2), false);
     registerControl (PID::dlOn,       dlPanel.getPower(), true);
 
     // 3. Lo-Fi
@@ -413,13 +518,20 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     // 4. Granular
     registerControl (PID::grSize,    grPanel.addKnob (PID::grSize, "SIZE", 0, 0), false);
     registerControl (PID::grDensity, grPanel.addKnob (PID::grDensity, "DENSITY", 1, 0), false);
-    registerControl (PID::grMix,     grPanel.addKnob (PID::grMix, "MIX", 2, 0), false);
-    registerControl (PID::grSpray,   grPanel.addKnob (PID::grSpray, "SPRAY", 0, 1), false);
-    registerControl (PID::grPitch,   grPanel.addKnob (PID::grPitch, "PITCH", 1, 1), false);
-    registerControl (PID::grReverse, grPanel.addKnob (PID::grReverse, "REVERSE", 2, 1), false);
-    registerControl (PID::grSpace,   grPanel.addKnob (PID::grSpace, "SPACE", 0, 2), false);
-    registerControl (PID::grFreeze,  grPanel.addToggle (PID::grFreeze, "FREEZE", 1, 2), true);
+    registerControl (PID::grMix,     grPanel.addKnob (PID::grMix, "MIX", 1, 2), false);
+    registerControl (PID::grSpray,   grPanel.addKnob (PID::grSpray, "SPRAY", 2, 0), false);
+    registerControl (PID::grPitch,   grPanel.addKnob (PID::grPitch, "PITCH", 0, 1), false);
+    registerControl (PID::grReverse, grPanel.addKnob (PID::grReverse, "REVERSE", 1, 1), false);
+    registerControl (PID::grSpace,   grPanel.addKnob (PID::grSpace, "SPACE", 2, 1), false);
+    registerControl (PID::grFreeze,  grPanel.addToggle (PID::grFreeze, "FREEZE", 0, 2), true);
     registerControl (PID::grOn,      grPanel.getPower(), true);
+
+    // Distribución de filas (alto disponible por panel: 332 px)
+    rrPanel.setLayout ({ 125, 125 }, 76);
+    dlPanel.setLayout ({ 46, 102, 102 }, 76);
+    lfPanel.setLayout ({ 83, 83, 83, 83 }, 0, true);
+    grPanel.setLayout ({ 90, 90, 90 }, 56);
+    setupScreens();
 
     // Globales
     registerControl (PID::inGain, inKnob, false);
@@ -473,8 +585,10 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
 
     // Animación de apertura del móvil de tapa
     world.update (0.0);
-    intro = std::make_unique<FlipIntro> (screenRect.toFloat(), &world.getImage(), [this]
+    intro = std::make_unique<FlipIntro> (screenRect.toFloat(), Point<int> (editorW, editorH), &world.getImage(),
+                                         [this] (int w, int h) { setSize (w, h); }, [this]
     {
+        mascot.resetToHome();
         mascot.setVisible (true);
         mascot.say (u8 ("\xc2\xa1" "Hola! \xc2\xbf" "Hacemos un temazo?"), 4.0);
     });
@@ -483,7 +597,8 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     for (int i = 0; i < paramIDs.size(); ++i)
         proc.apvts.addParameterListener (paramIDs[i], this);
 
-    setSize (editorW, editorH);
+    // La ventana empieza del tamaño del móvil cerrado y crece durante la intro.
+    setSize (FlipIntro::initialSize().x, FlipIntro::initialSize().y);
     updateStatus();
     lastPrintState = proc.getPrintState();
     startTimerHz (30);
@@ -494,6 +609,149 @@ JuanigatorEditor::~JuanigatorEditor()
     for (auto& id : paramIDs)
         proc.apvts.removeParameterListener (id, this);
     setLookAndFeel (nullptr);
+}
+
+//==============================================================================
+// Dibujos de las pantallitas: pixel-art que sigue a los parámetros.
+void JuanigatorEditor::setupScreens()
+{
+    auto& st = proc.apvts;
+    auto val = [&st] (const char* id) { return st.getParameter (id)->getValue(); };   // 0..1
+
+    struct Pix
+    {
+        Graphics& g; Rectangle<float> r; float px;
+        int cols() const { return (int) (r.getWidth() / px); }
+        int rows() const { return (int) (r.getHeight() / px); }
+        void dot (int x, int y, Colour c) const
+        {
+            if (x < 0 || y < 0 || x >= cols() || y >= rows()) return;
+            g.setColour (c);
+            g.fillRect (r.getX() + (float) x * px, r.getY() + (float) y * px, px - 0.6f, px - 0.6f);
+        }
+        void column (int x, int fromY, int toY, Colour c) const { for (int y = fromY; y <= toY; ++y) dot (x, y, c); }
+    };
+
+    // Voz (lo que va después del efecto): bloque con forma de sílabas
+    auto drawVoice = [] (const Pix& p, int x0, int x1, int base, double t)
+    {
+        for (int x = x0; x <= x1; ++x)
+        {
+            const float k = (float) (x - x0);
+            const int h = (int) ((float) base * 0.45f * (0.55f + 0.45f * std::abs (std::sin (k * 0.55f + 0.3f)))
+                                 * (0.9f + 0.1f * (float) std::sin (t * 6.0 + k)));
+            p.column (x, base - h, base, Theme::lcdText);
+        }
+    };
+
+    // 1. Reverse reverb: rampa que crece hasta la voz
+    rrPanel.getScreen().setPainter ([val, drawVoice] (Graphics& g, Rectangle<float> r, float px, double t)
+    {
+        Pix p { g, r, px };
+        const int N = p.cols(), M = p.rows(), base = M - 1;
+        const int voiceX0 = (int) (N * 0.76f), voiceX1 = N - 2;
+        const int gap = 1 + (int) (val (PID::rrPreDelay) * N * 0.1f);
+        const int rampEnd = voiceX0 - gap;
+        const int len = jmax (4, (int) ((0.18f + 0.62f * val (PID::rrDecay)) * (float) rampEnd));
+        const float mix = 0.6f + 0.4f * val (PID::rrMix);
+        const float lo = val (PID::rrLowCut), hi = val (PID::rrHighCut);
+        const auto accent = Theme::rrAccent;
+
+        for (int x = rampEnd - len; x < rampEnd; ++x)
+        {
+            const float f = (float) (x - (rampEnd - len) + 1) / (float) len;
+            const int h = (int) (std::pow (f, 2.2f) * (float) (M - 2) * mix);
+            for (int y = 0; y <= h; ++y)
+            {
+                // Los filtros "recortan" la parte alta/baja de la columna
+                const float yy = (float) y / (float) jmax (1, M - 2);
+                float a = 0.8f + 0.2f * (float) std::sin (t * 5.0 - x * 0.35 + y * 0.2);
+                if (yy > 0.35f + hi * 0.65f) a *= 0.4f;
+                if (yy < lo * 0.4f) a *= 0.5f;
+                p.dot (x, base - y, accent.withAlpha (jlimit (0.2f, 1.0f, a)));
+            }
+        }
+        // Chispa que recorre la rampa
+        const int sx = rampEnd - len + (int) (std::fmod (t * 0.45, 1.0) * len);
+        const float sf = (float) (sx - (rampEnd - len) + 1) / (float) len;
+        const int sy = base - (int) (std::pow (sf, 2.2f) * (float) (M - 2) * mix) - 1;
+        p.dot (sx, sy, Colours::white);
+        p.dot (sx, sy - 1, accent.brighter (0.4f));
+        drawVoice (p, voiceX0, voiceX1, base, t);
+    });
+
+    // 2. Reverse delay: ecos que crecen hacia la voz
+    dlPanel.getScreen().setPainter ([val, drawVoice] (Graphics& g, Rectangle<float> r, float px, double t)
+    {
+        Pix p { g, r, px };
+        const int N = p.cols(), M = p.rows(), base = M - 1;
+        const int voiceX0 = (int) (N * 0.76f), voiceX1 = N - 2;
+        const int spacing = 3 + (int) (val (PID::dlRate) * (float) N * 0.16f);
+        const float fb = 0.3f + 0.62f * val (PID::dlFeedback);
+        const bool pingPong = val (PID::dlPingPong) > 0.5f;
+        const float mix = 0.7f + 0.3f * val (PID::dlMix);
+        const auto accent = Theme::dlAccent;
+        const int mid = base / 2 + 1;
+
+        int k = 0;
+        for (int x = voiceX0 - spacing; x > 1 && k < 24; x -= spacing, ++k)
+        {
+            const float amp = std::pow (fb, (float) k) * mix;
+            const int h = jmax (1, (int) (amp * (float) (M - 2)));
+            // Pulso que viaja hacia la voz
+            const float phase = (float) std::fmod (t * 1.2 + k * 0.18, 1.0);
+            const auto c = accent.darker (0.15f).withAlpha (0.7f + 0.3f * (1.0f - phase));
+            if (pingPong)
+            {
+                for (int dx = 0; dx < 2; ++dx)
+                {
+                    if (k % 2 == 0) p.column (x + dx, mid - h / 2 - 1, mid - 1, c);
+                    else            p.column (x + dx, mid + 1, mid + h / 2 + 1, Theme::rrAccent.withAlpha (c.getFloatAlpha()));
+                }
+            }
+            else
+                for (int dx = 0; dx < 2; ++dx) p.column (x + dx, base - h, base, c);
+        }
+        if (pingPong)
+            for (int x = 1; x < voiceX0 - 1; x += 2) p.dot (x, mid, Theme::lcdText.withAlpha (0.2f));
+        drawVoice (p, voiceX0, voiceX1, base, t);
+    });
+
+    // 4. Granular: nube de granos
+    grPanel.getScreen().setPainter ([val] (Graphics& g, Rectangle<float> r, float px, double t)
+    {
+        Pix p { g, r, px };
+        const int N = p.cols(), M = p.rows();
+        const bool frozen = val (PID::grFreeze) > 0.5f;
+        static double frozenAt = 0;
+        if (! frozen) frozenAt = t;
+        const double tt = frozen ? frozenAt : t;
+
+        const int count = 8 + (int) (val (PID::grDensity) * 45.0f);
+        const float spread = 0.15f + 0.85f * val (PID::grSpray);
+        const int len = 2 + (int) (val (PID::grSize) * 6.0f);
+        const float pitch = val (PID::grPitch) - 0.5f;
+        const float rev = val (PID::grReverse), space = val (PID::grSpace);
+
+        Random rnd (1234);
+        for (int i = 0; i < count; ++i)
+        {
+            const float rx = rnd.nextFloat(), ry = rnd.nextFloat(), rs = rnd.nextFloat(), rr = rnd.nextFloat();
+            const float life = (float) std::fmod (tt * (0.5 + rs) + rs * 7.0, 1.0);
+            const float a = std::sin (life * MathConstants<float>::pi);
+            const int x = (int) ((0.5f + (rx - 0.5f) * spread) * (float) N);
+            const int y = (int) ((0.5f - pitch * 0.8f + (ry - 0.5f) * 0.8f) * (float) M);
+            const auto c = (rr < rev ? Theme::dlAccent : Theme::grAccent.darker (0.2f)).withAlpha (0.35f + 0.65f * a);
+            for (int j = 0; j < len; ++j)
+                p.dot (x + j, y, c);
+            if (space > 0.3f && a > 0.6f)
+            {
+                const auto halo = c.withAlpha (0.25f * space);
+                p.dot (x - 1, y, halo); p.dot (x + len, y, halo);
+                p.dot (x + len / 2, y - 1, halo); p.dot (x + len / 2, y + 1, halo);
+            }
+        }
+    });
 }
 
 void JuanigatorEditor::registerControl (const String& paramID, Component& c, bool isButton)
@@ -740,13 +998,15 @@ void JuanigatorEditor::resized()
     mascot.setTwinkles (std::move (tw));
 
     if (intro) intro->setBounds (getLocalBounds());
-
-    background = {};   // se regenera en el siguiente paint
 }
 
 //==============================================================================
 void JuanigatorEditor::timerCallback()
 {
+    const double now = Time::getMillisecondCounterHiRes() * 0.001;
+    for (auto* panel : { &rrPanel, &dlPanel, &grPanel })
+        panel->getScreen().advance (now);
+
     // Mundo de 8 bits: solo se repintan las franjas visibles (o todo durante la transición).
     world.update (Time::getMillisecondCounterHiRes() * 0.001 - worldStart);
     if (world.isTransitioning())
