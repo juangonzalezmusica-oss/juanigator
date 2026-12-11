@@ -1,0 +1,64 @@
+name: Compilar para Mac
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DJGTR_BUILD_TESTS=ON
+
+      - name: Compilar (Apple Silicon + Intel)
+        run: cmake --build build --config Release -j 4 --target Juanigator_VST3 Juanigator_AU JuanigatorTests
+
+      - name: Tests de DSP
+        run: ./build/JuanigatorTests_artefacts/Release/JuanigatorTests
+
+      - name: Firma ad-hoc
+        run: |
+          ART=build/Juanigator_artefacts/Release
+          codesign --force --deep --sign - "$ART/VST3/Juanigator.vst3"
+          codesign --force --deep --sign - "$ART/AU/Juanigator.component"
+
+      - name: Validar con pluginval y auval
+        run: |
+          ART=build/Juanigator_artefacts/Release
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --skip-gui-tests --validate "$ART/VST3/Juanigator.vst3"
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$ART/AU/Juanigator.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 2
+          auval -v aufx Jngt Jgtr
+
+      - name: Empaquetar
+        run: |
+          ART=build/Juanigator_artefacts/Release
+          PKG=Juanigator-Mac
+          mkdir -p "$PKG"
+          cp -R "$ART/VST3/Juanigator.vst3" "$ART/AU/Juanigator.component" "$PKG/"
+          cp "installer/Instalar Juanigator.command" "$PKG/"
+          cp installer/LEEME.txt "$PKG/"
+          chmod +x "$PKG/Instalar Juanigator.command"
+          ditto -c -k --keepParent "$PKG" Juanigator-Mac.zip
+
+      - name: Publicar descarga (pestaña Releases)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete ultima-version --yes --cleanup-tag || true
+          gh release create ultima-version Juanigator-Mac.zip \
+            --title "Juanigator - ultima version" \
+            --notes "Compilado automaticamente desde el commit ${GITHUB_SHA::7}. Descarga Juanigator-Mac.zip y sigue LEEME.txt." \
+            --latest

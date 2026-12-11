@@ -1,0 +1,22 @@
+JUANIGATOR - Instalacion en Mac
+================================
+
+1. Descomprime Juanigator-Mac.zip (doble clic).
+
+2. Abre la app "Terminal" (Cmd + Espacio, escribe Terminal, Enter).
+
+3. Escribe:  bash   (con un espacio detras), arrastra el archivo
+   "Instalar Juanigator.command" a la ventana de Terminal y pulsa Enter.
+
+   (Se hace asi porque el plugin todavia no esta firmado con un certificado
+   de Apple; el instalador quita el bloqueo de macOS de forma segura.)
+
+4. Abre Ableton Live > Settings > Plug-ins:
+   - Activa "Use Audio Units v2" y/o "Use VST3 Plug-in System Folders".
+   - Pulsa "Rescan".
+
+5. Busca "Juanigator" en el navegador de Ableton (Plug-ins > Juanigator)
+   y arrastralo a una pista.
+
+Los WAV que genera el boton CAPTURE se guardan en:
+   Musica / Juanigator Prints
