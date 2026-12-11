@@ -46,8 +46,22 @@ rm src.zip
 SRC="$WORK/src/juanigator-main"
 
 # 4. Compilar (solo para la arquitectura de este Mac: mas rapido)
+SDK="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
+if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+    echo "  No encuentro el SDK de macOS. Reinstala las Command Line Tools con:"
+    echo "    sudo rm -rf /Library/Developer/CommandLineTools && xcode-select --install"
+    exit 1
+fi
+export SDKROOT="$SDK"
+
+# Si una compilacion anterior se configuro sin SDK, se empieza de cero.
+if [ -f build/CMakeCache.txt ] && ! grep -q "CMAKE_OSX_SYSROOT:.*=$SDK" build/CMakeCache.txt; then
+    rm -rf build
+fi
+
 echo "  Compilando (la primera vez tarda un rato, paciencia)..."
-"$CMAKE" -S "$SRC" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" >/dev/null
+"$CMAKE" -S "$SRC" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
+         -DCMAKE_OSX_SYSROOT="$SDK" -DCMAKE_C_COMPILER="$(xcrun -f clang)" -DCMAKE_CXX_COMPILER="$(xcrun -f clang++)" >/dev/null
 "$CMAKE" --build build --config Release -j "$(sysctl -n hw.ncpu)" --target Juanigator_VST3 Juanigator_AU
 
 # 5. Instalar
