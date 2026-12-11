@@ -55,6 +55,13 @@ target_sources(Juanigator PRIVATE
     Source/ui/Horror.cpp
     Source/ui/Water.cpp)
 
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(Juanigator PRIVATE Source/ui/WindowGhost.mm)
+else()
+    target_sources(Juanigator PRIVATE Source/ui/WindowGhost.cpp)
+endif()
+
 set(JGTR_DEFS
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

@@ -6,6 +6,7 @@
 #include "ui/Mascot.h"
 #include "ui/PixelWorld.h"
 #include "ui/FlipIntro.h"
+#include "ui/WindowGhost.h"
 #include "ui/Horror.h"
 #include "ui/Water.h"
 
@@ -184,6 +185,7 @@ private:
     std::unique_ptr<FlipIntro> intro;
     std::vector<juce::Component*> hiddenForIntro;
     bool introRevealed = false;
+    WindowGhost ghost;
     HorrorOverlay horror;
     WaterOverlay water;
     int curseStage = 0;

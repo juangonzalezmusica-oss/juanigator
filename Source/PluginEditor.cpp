@@ -708,6 +708,7 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
     intro = std::make_unique<FlipIntro> (screenRect.toFloat(), &world.getImage(), [this]
     {
         introRevealed = true;
+        ghost.leave();
         for (auto* c : hiddenForIntro) c->setVisible (true);
         mascot.setVisible (false);
         setOpaque (true);
@@ -734,6 +735,7 @@ JuanigatorEditor::JuanigatorEditor (JuanigatorProcessor& p)
 
 JuanigatorEditor::~JuanigatorEditor()
 {
+    ghost.leave();
     for (auto& id : paramIDs)
         proc.apvts.removeParameterListener (id, this);
     setLookAndFeel (nullptr);
@@ -1284,6 +1286,9 @@ void JuanigatorEditor::resized()
 //==============================================================================
 void JuanigatorEditor::timerCallback()
 {
+    if (! introRevealed && ! ghost.isActive() && getPeer() != nullptr)
+        ghost.enter (*this);
+
     const double now = Time::getMillisecondCounterHiRes() * 0.001;
     for (auto* panel : { &rrPanel, &dlPanel, &grPanel })
         panel->getScreen().advance (now);
