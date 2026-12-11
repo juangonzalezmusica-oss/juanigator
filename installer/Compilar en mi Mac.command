@@ -8,7 +8,7 @@ REPO_ZIP="https://github.com/juangonzalezmusica-oss/juanigator/archive/refs/head
 CMAKE_URL="https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz"
 
 echo ""
-echo "  == Juanigator: compilar e instalar =="
+echo "  == Juanigator: compilar e instalar (script v3) =="
 echo ""
 
 # 1. Herramientas de Apple (compilador)
@@ -22,18 +22,14 @@ fi
 mkdir -p "$WORK"
 cd "$WORK"
 
-# 2. CMake (herramienta de compilacion), sin instalar nada en el sistema
-if command -v cmake >/dev/null 2>&1; then
-    CMAKE=cmake
-else
-    CMAKE="$WORK/cmake/CMake.app/Contents/bin/cmake"
-    if [ ! -x "$CMAKE" ]; then
-        echo "  Descargando CMake..."
-        curl -fsSL -o cmake.tar.gz "$CMAKE_URL"
-        mkdir -p cmake
-        tar -xzf cmake.tar.gz -C cmake --strip-components=1
-        rm cmake.tar.gz
-    fi
+# 2. CMake (herramienta de compilacion): siempre la misma version, sin tocar el sistema
+CMAKE="$WORK/cmake/CMake.app/Contents/bin/cmake"
+if [ ! -x "$CMAKE" ]; then
+    echo "  Descargando CMake..."
+    curl -fsSL -o cmake.tar.gz "$CMAKE_URL"
+    mkdir -p cmake
+    tar -xzf cmake.tar.gz -C cmake --strip-components=1
+    rm cmake.tar.gz
 fi
 
 # 3. Ultima version del codigo
@@ -53,15 +49,21 @@ if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
     exit 1
 fi
 export SDKROOT="$SDK"
+# Tambien por flags: JUCE compila una herramienta interna que solo hereda el entorno.
+export CFLAGS="-isysroot $SDK"
+export CXXFLAGS="-isysroot $SDK"
+export CC="$(xcrun -f clang)"
+export CXX="$(xcrun -f clang++)"
+echo "  SDK: $SDK"
 
 # Si una compilacion anterior se configuro sin SDK, se empieza de cero.
-if [ -f build/CMakeCache.txt ] && ! grep -q "CMAKE_OSX_SYSROOT:.*=$SDK" build/CMakeCache.txt; then
+if [ -f build/CMakeCache.txt ] && ! grep -q "JGTR_SCRIPT_V3" build/CMakeCache.txt; then
     rm -rf build
 fi
 
 echo "  Compilando (la primera vez tarda un rato, paciencia)..."
 "$CMAKE" -S "$SRC" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
-         -DCMAKE_OSX_SYSROOT="$SDK" -DCMAKE_C_COMPILER="$(xcrun -f clang)" -DCMAKE_CXX_COMPILER="$(xcrun -f clang++)" >/dev/null
+         -DCMAKE_OSX_SYSROOT="$SDK" -DJGTR_SCRIPT_V3=ON >/dev/null
 "$CMAKE" --build build --config Release -j "$(sysctl -n hw.ncpu)" --target Juanigator_VST3 Juanigator_AU
 
 # 5. Instalar
